@@ -766,3 +766,502 @@ fn a_rescan_reads_the_folder_in_the_tree_again(cx: &mut TestAppContext) {
     settle(cx, "reports leaves the tree", |cx| !shows(cx, "reports"));
     assert_eq!(listed(&ws, cx, r"C:\work"), Some(Vec::new()));
 }
+
+// ---- Network section: saved locations in folders ----
+
+use crate::settings::RemotePlace;
+
+/// A saved SFTP location in the Network section, in `folder` or at the top.
+fn saved_remote(url: &str, folder: Option<&str>) -> RemotePlace {
+    RemotePlace {
+        url: PathBuf::from(url),
+        key_file: None,
+        folder: folder.map(str::to_owned),
+        other: serde_json::Map::new(),
+    }
+}
+
+/// The window on `C:\work` whose Network section holds `places`.
+fn network_window(
+    cx: &mut TestAppContext,
+    places: Vec<RemotePlace>,
+) -> (Entity<Workspace>, &mut VisualTestContext) {
+    let (ws, cx) = window(cx);
+    change(cx, move |st| st.remote_places = places);
+    refresh(cx);
+    (ws, cx)
+}
+
+/// The row of the Network section's folder `folder`, as the sidebar draws it.
+fn folder_row(folder: &str) -> &'static str {
+    let id = format!("remote-folder-0-{folder}");
+    Box::leak(id.into_boxed_str())
+}
+
+fn remote_folder_open(ws: &Entity<Workspace>, cx: &mut VisualTestContext, folder: &str) -> bool {
+    ws.update(cx, |ws, cx| {
+        ws.sidebar().read(cx).tree().remote_folder_open(folder)
+    })
+}
+
+/// Drags from `from` to `to`, as a left-button drag with the pointer passing the drag threshold.
+fn drag_rows(
+    cx: &mut VisualTestContext,
+    from: gpui::Point<gpui::Pixels>,
+    to: gpui::Point<gpui::Pixels>,
+) {
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        from + gpui::point(gpui::px(8.), gpui::px(4.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    cx.simulate_mouse_move(to, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    cx.simulate_mouse_up(to, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// The saved locations' folders, as the Network section lists them.
+fn remote_folders(cx: &mut VisualTestContext) -> Vec<String> {
+    settings(cx).remote_folders()
+}
+
+/// A folder of saved locations collapses when its row is clicked, hiding what it holds, and opens
+/// again on another click.
+#[gpui::test]
+fn a_network_folder_collapses_and_opens_again(cx: &mut TestAppContext) {
+    let (ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Work")),
+            saved_remote("sftp://carol@top", None),
+        ],
+    );
+    settle(cx, "the folder and its locations draw", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some() && shows(cx, "nas") && shows(cx, "other")
+    });
+    assert!(remote_folder_open(&ws, cx, "Work"), "folders start open");
+
+    click_drawn(cx, folder_row("Work"));
+    refresh(cx);
+    assert!(!remote_folder_open(&ws, cx, "Work"));
+    assert!(!shows(cx, "nas"), "the folder's locations are hidden");
+    assert!(!shows(cx, "other"));
+    assert!(shows(cx, "top"), "a location at the top stays");
+
+    click_drawn(cx, folder_row("Work"));
+    refresh(cx);
+    assert!(remote_folder_open(&ws, cx, "Work"));
+    assert!(shows(cx, "nas") && shows(cx, "other"));
+}
+
+/// A saved location dragged onto a folder row goes into that folder, and the folder's row hides it
+/// while closed and shows it again when opened.
+#[gpui::test]
+fn dragging_a_location_onto_a_folder_puts_it_there(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://bob@other", Some("Work")),
+            saved_remote("sftp://carol@top", None),
+        ],
+    );
+    settle(cx, "both rows draw", |cx| {
+        shows(cx, "top") && cx.debug_bounds(folder_row("Work")).is_some()
+    });
+    let from = row(cx, "top");
+    let to = cx.debug_bounds(folder_row("Work")).unwrap().center();
+    drag_rows(cx, from, to);
+    refresh(cx);
+    let settings = settings(cx);
+    let moved = settings
+        .remote_places
+        .iter()
+        .find(|p| p.url == Path::new("sftp://carol@top"))
+        .expect("the location is saved");
+    assert_eq!(moved.folder.as_deref(), Some("Work"));
+    assert!(shows(cx, "nas") || shows(cx, "other"), "in the open folder");
+}
+
+/// The folders and the locations in them are ordered with drag and drop: a folder above another
+/// folder, and a location above another in the same folder.
+#[gpui::test]
+fn folders_and_locations_reorder_with_drag_and_drop(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Home")),
+            saved_remote("sftp://carol@top", None),
+            saved_remote("sftp://dave@second", None),
+        ],
+    );
+    settle(cx, "the folders draw", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some()
+            && cx.debug_bounds(folder_row("Home")).is_some()
+            && shows(cx, "second")
+    });
+    assert_eq!(remote_folders(cx), ["Home", "Work"]);
+
+    // Work above Home.
+    let home = cx.debug_bounds(folder_row("Home")).unwrap();
+    let work = cx.debug_bounds(folder_row("Work")).unwrap();
+    drag_rows(
+        cx,
+        work.center(),
+        home.center() - gpui::point(gpui::px(0.), home.size.height / 3.),
+    );
+    refresh(cx);
+    assert_eq!(remote_folders(cx), ["Work", "Home"]);
+
+    // Dropped on Home's lower half, Work goes below it again.
+    let work = cx.debug_bounds(folder_row("Work")).unwrap();
+    let home = cx.debug_bounds(folder_row("Home")).unwrap();
+    drag_rows(
+        cx,
+        work.center(),
+        home.center() + gpui::point(gpui::px(0.), home.size.height / 3.),
+    );
+    refresh(cx);
+    assert_eq!(remote_folders(cx), ["Home", "Work"]);
+
+    // `second` above `top`: both at the top of the section.
+    let top = row(cx, "top");
+    let second = row(cx, "second");
+    let top_row = cx.debug_bounds("sidebar top").unwrap();
+    drag_rows(
+        cx,
+        second,
+        top - gpui::point(gpui::px(0.), top_row.size.height / 3.),
+    );
+    refresh(cx);
+    let at_top: Vec<PathBuf> = settings(cx)
+        .remote_places
+        .iter()
+        .filter(|p| p.folder.is_none())
+        .map(|p| p.url.clone())
+        .collect();
+    assert_eq!(
+        at_top,
+        [
+            PathBuf::from("sftp://dave@second"),
+            PathBuf::from("sftp://carol@top")
+        ]
+    );
+}
+
+/// Where the saved location `url` sits in the Network section: its folder, and its place in the
+/// list of saved locations.
+fn saved_folder(cx: &mut VisualTestContext, url: &str) -> Option<String> {
+    settings(cx)
+        .remote_places
+        .iter()
+        .find(|p| p.url == Path::new(url))
+        .and_then(|p| p.folder.clone())
+}
+
+/// Drops a location onto a closed folder: it goes in, and the folder shows it on opening.
+#[gpui::test]
+fn a_location_drops_into_a_closed_folder(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://bob@other", Some("Work")),
+            saved_remote("sftp://carol@top", None),
+        ],
+    );
+    settle(cx, "the folder draws", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some()
+    });
+    click_drawn(cx, folder_row("Work"));
+    refresh(cx);
+    assert!(!shows(cx, "other"), "the folder is closed");
+    let from = row(cx, "top");
+    let to = cx.debug_bounds(folder_row("Work")).unwrap().center();
+    drag_rows(cx, from, to);
+    refresh(cx);
+    assert_eq!(
+        saved_folder(cx, "sftp://carol@top").as_deref(),
+        Some("Work")
+    );
+    assert!(!shows(cx, "top"), "closed, so the location is hidden");
+    click_drawn(cx, folder_row("Work"));
+    refresh(cx);
+    assert!(shows(cx, "top"), "opened, the location is there");
+}
+
+/// A location dragged from one folder to another changes folder, and one dragged onto the Network
+/// heading goes back to the top of the section.
+#[gpui::test]
+fn a_location_moves_between_folders_and_back_to_the_top(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Home")),
+        ],
+    );
+    settle(cx, "both folders draw", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some()
+            && cx.debug_bounds(folder_row("Home")).is_some()
+            && shows(cx, "nas")
+    });
+    // Work's location into Home.
+    let from = row(cx, "nas");
+    let to = cx.debug_bounds(folder_row("Home")).unwrap().center();
+    drag_rows(cx, from, to);
+    refresh(cx);
+    assert_eq!(
+        saved_folder(cx, "sftp://alice@nas").as_deref(),
+        Some("Home")
+    );
+
+    // Home's location onto the heading: back to the top.
+    let from = row(cx, "nas");
+    let heading = cx.debug_bounds("network-header").unwrap().center();
+    drag_rows(cx, from, heading);
+    refresh(cx);
+    assert_eq!(saved_folder(cx, "sftp://alice@nas"), None);
+    assert!(shows(cx, "nas"), "drawn at the top");
+}
+
+/// Locations in one folder reorder by dragging one above the other.
+#[gpui::test]
+fn locations_in_a_folder_reorder(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Work")),
+        ],
+    );
+    settle(cx, "both locations draw", |cx| {
+        shows(cx, "nas") && shows(cx, "other")
+    });
+    let order = |cx: &mut VisualTestContext| -> Vec<String> {
+        settings(cx)
+            .remote_places
+            .iter()
+            .map(|p| p.url.display().to_string())
+            .collect()
+    };
+    let before = order(cx);
+    let nas = row(cx, "nas");
+    let other = cx.debug_bounds("sidebar other").unwrap();
+    drag_rows(
+        cx,
+        other.center(),
+        nas - gpui::point(gpui::px(0.), other.size.height / 3.),
+    );
+    refresh(cx);
+    let after = order(cx);
+    assert_ne!(before, after, "the order changed");
+    assert_eq!(
+        after,
+        ["sftp://bob@other".to_owned(), "sftp://alice@nas".to_owned()]
+    );
+
+    // Dropped on the lower half, a location goes below that row, not above it.
+    let nas = row(cx, "nas");
+    let other = cx.debug_bounds("sidebar other").unwrap();
+    drag_rows(
+        cx,
+        other.center(),
+        nas + gpui::point(gpui::px(0.), other.size.height / 3.),
+    );
+    refresh(cx);
+    assert_eq!(
+        order(cx),
+        ["sftp://alice@nas".to_owned(), "sftp://bob@other".to_owned()]
+    );
+}
+
+/// A folder nested in another one collapses on its own, leaving its parent open.
+#[gpui::test]
+fn a_nested_folder_collapses_on_its_own(cx: &mut TestAppContext) {
+    let (ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Work/Europe")),
+        ],
+    );
+    let nested: &'static str = "remote-folder-1-Work/Europe";
+    settle(cx, "the nested folder draws", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some() && cx.debug_bounds(nested).is_some()
+    });
+    assert!(remote_folder_open(&ws, cx, "Work/Europe"));
+    click_drawn(cx, nested);
+    refresh(cx);
+    assert!(!remote_folder_open(&ws, cx, "Work/Europe"));
+    assert!(remote_folder_open(&ws, cx, "Work"), "the parent stays open");
+    assert!(!shows(cx, "other"));
+    assert!(shows(cx, "nas"));
+}
+
+/// "Move to folder…" on a saved location: the box starts empty, and the folder typed there puts
+/// the location in the Network section's tree, nested as typed.
+#[gpui::test]
+fn move_to_folder_creates_the_folder(cx: &mut TestAppContext) {
+    let (ws, cx) = network_window(cx, vec![saved_remote("sftp://alice@nas", None)]);
+    settle(cx, "the location draws", |cx| shows(cx, "nas"));
+    side_menus::right_click(cx, "sidebar nas");
+    let move_to_folder = t!("sidebar.move_to_folder").into_owned();
+    assert!(
+        side_menus::labels(cx)
+            .expect("the location's menu opens")
+            .contains(&move_to_folder),
+        "the menu offers it"
+    );
+    side_menus::pick(cx, &move_to_folder);
+    let input = ws
+        .update(cx, |ws, cx| {
+            ws.sidebar()
+                .read(cx)
+                .place_rename_input(Path::new("sftp://alice@nas"))
+        })
+        .expect("the folder box is open");
+    input.update(cx, |input, cx| input.set_text("Work/Europe", cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+
+    assert_eq!(
+        saved_folder(cx, "sftp://alice@nas").as_deref(),
+        Some("Work/Europe")
+    );
+    assert_eq!(remote_folders(cx), ["Work", "Work/Europe"]);
+    refresh(cx);
+    assert!(
+        cx.debug_bounds(folder_row("Work")).is_some(),
+        "the folder is drawn"
+    );
+    assert!(
+        saved_folder(cx, "sftp://alice@nas").is_some(),
+        "the location is in it"
+    );
+}
+
+/// A screen reader reads a Network folder as an open tree item and closes it with Collapse (and
+/// opens it again with Expand), without a mouse.
+#[gpui::test]
+fn a_screen_reader_collapses_a_network_folder(cx: &mut TestAppContext) {
+    let (ws, cx) = network_window(cx, vec![saved_remote("sftp://alice@nas", Some("Work"))]);
+    settle(cx, "the folder and its location draw", |cx| {
+        cx.debug_bounds(folder_row("Work")).is_some() && shows(cx, "nas")
+    });
+    screen::connect(cx);
+    let (expanded, id) = {
+        let screen = screen::Screen::read(cx);
+        let folder = screen
+            .with_role("TreeItem")
+            .find(|n| n.label() == "Work")
+            .expect("the folder is read as a tree item");
+        assert_eq!(folder.expanded(), Some(true), "it starts open");
+        (folder.expanded(), folder.id())
+    };
+    assert_eq!(expanded, Some(true));
+    cx.simulate_a11y_action(id, gpui::AccessibleAction::Collapse);
+    cx.run_until_parked();
+    assert!(!remote_folder_open(&ws, cx, "Work"));
+    assert!(!shows(cx, "nas"), "its location is hidden");
+    let id = screen::Screen::read(cx)
+        .with_role("TreeItem")
+        .find(|n| n.label() == "Work")
+        .expect("the closed folder is read")
+        .id();
+    cx.simulate_a11y_action(id, gpui::AccessibleAction::Expand);
+    cx.run_until_parked();
+    assert!(remote_folder_open(&ws, cx, "Work"));
+}
+
+/// The insertion line shows where a dragged location would land: above or below a location's
+/// row, and not between rows when it goes into a folder; off the rows it goes away.
+#[gpui::test]
+fn the_insertion_mark_shows_only_where_a_location_lands(cx: &mut TestAppContext) {
+    let (_ws, cx) = network_window(
+        cx,
+        vec![
+            saved_remote("sftp://alice@nas", Some("Work")),
+            saved_remote("sftp://bob@other", Some("Work")),
+            saved_remote("sftp://carol@top", None),
+        ],
+    );
+    settle(cx, "the rows draw", |cx| {
+        shows(cx, "top") && shows(cx, "nas") && shows(cx, "other")
+    });
+    let mark = |cx: &mut VisualTestContext| cx.debug_bounds("pin-insertion-mark").is_some();
+    let from = row(cx, "top");
+    cx.simulate_mouse_down(from, MouseButton::Left, Modifiers::none());
+    cx.simulate_mouse_move(
+        from + gpui::point(gpui::px(8.), gpui::px(4.)),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+
+    // Over a location: the line shows above it.
+    let other = cx.debug_bounds("sidebar other").unwrap();
+    cx.simulate_mouse_move(
+        other.center() - gpui::point(gpui::px(0.), other.size.height / 3.),
+        Some(MouseButton::Left),
+        Modifiers::none(),
+    );
+    cx.run_until_parked();
+    assert!(mark(cx), "a line over the row it would land above");
+
+    // Over the folder: it goes inside, so no line between rows.
+    let folder = cx.debug_bounds(folder_row("Work")).unwrap().center();
+    cx.simulate_mouse_move(folder, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    assert!(!mark(cx), "no line when the location goes into the folder");
+
+    // Over the Network heading: off the rows, no mark stays behind.
+    let from = row(cx, "top");
+    let heading = cx.debug_bounds("network-header").unwrap().center();
+    cx.simulate_mouse_move(from, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    assert!(mark(cx));
+    cx.simulate_mouse_move(heading, Some(MouseButton::Left), Modifiers::none());
+    cx.run_until_parked();
+    assert!(!mark(cx), "the heading is not a row to insert between");
+    cx.simulate_mouse_up(heading, MouseButton::Left, Modifiers::none());
+    cx.run_until_parked();
+}
+
+/// "Move to folder…" on a saved location works while Home is the page shown, too: the folder box
+/// is drawn in the sidebar row where the location is, not left invisible behind Home.
+#[gpui::test]
+fn move_to_folder_with_home_open_shows_the_box_in_the_sidebar(cx: &mut TestAppContext) {
+    let (ws, cx) = network_window(cx, vec![saved_remote("sftp://alice@nas", None)]);
+    settle(cx, "the location draws", |cx| shows(cx, "nas"));
+    open_home(cx, false);
+    refresh(cx);
+    assert!(
+        shows(cx, "nas"),
+        "the Network section is still in the sidebar"
+    );
+    side_menus::right_click(cx, "sidebar nas");
+    side_menus::pick(cx, &t!("sidebar.move_to_folder"));
+    refresh(cx);
+    assert!(
+        cx.debug_bounds("place-rename-box").is_some(),
+        "the folder box is drawn in the sidebar"
+    );
+    let input = ws
+        .update(cx, |ws, cx| {
+            ws.sidebar()
+                .read(cx)
+                .place_rename_input(Path::new("sftp://alice@nas"))
+        })
+        .expect("the folder box is open");
+    input.update(cx, |input, cx| input.set_text("Work", cx));
+    cx.simulate_keystrokes("enter");
+    cx.run_until_parked();
+    assert_eq!(
+        saved_folder(cx, "sftp://alice@nas").as_deref(),
+        Some("Work")
+    );
+}

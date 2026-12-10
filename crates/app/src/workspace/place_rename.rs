@@ -5,14 +5,25 @@
 use std::path::{Path, PathBuf};
 
 use gpui::{AppContext as _, Context, Entity, Focusable as _, Subscription, Window};
+use rust_i18n::t;
 
 use super::Workspace;
 use crate::settings::SettingsStore;
 use crate::text_input::{InputEvent, TextInput};
 
+/// What the box in a place's row edits.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) enum PlaceRenameKind {
+    /// The place's name.
+    Name,
+    /// The folder of a saved remote location in the Network section.
+    RemoteFolder,
+}
+
 /// The place being renamed and the box it is typed in.
 pub(super) struct PlaceRename {
     pub(super) path: PathBuf,
+    pub(super) kind: PlaceRenameKind,
     /// The name without a custom one; typing it (or nothing) brings it back.
     default: String,
     pub(super) input: Entity<TextInput>,
@@ -64,7 +75,57 @@ impl Workspace {
         self.sidebar.update(cx, |s, _| {
             s.place_rename = Some(PlaceRename {
                 path: path.to_path_buf(),
+                kind: PlaceRenameKind::Name,
                 default,
+                input,
+                _subscriptions: subscriptions,
+            });
+        });
+        window.focus(&focus, cx);
+        cx.notify();
+    }
+
+    /// Starts editing the folder of the saved remote location `url` in place: type `Work/Europe`
+    /// to nest it, or nothing to keep it at the top of the Network section.
+    pub(super) fn start_remote_folder_edit(
+        &mut self,
+        url: &Path,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        let settings = &SettingsStore::global(cx).read(cx).settings;
+        if settings.sidebar_collapsed && !self.home_open() {
+            return;
+        }
+        let Some(place) = settings.remote_places.iter().find(|p| p.url == url) else {
+            return;
+        };
+        let text = place.folder.clone().unwrap_or_default();
+        let input = cx.new(|cx| {
+            let mut input = TextInput::new(t!("sidebar.folder_placeholder").into_owned(), cx);
+            input.set_text(text, cx);
+            input.select_all_text(cx);
+            input
+        });
+        let focus = input.read(cx).focus_handle(cx);
+        let subscriptions =
+            [
+                cx.subscribe_in(&input, window, |this, _, event: &InputEvent, window, cx| {
+                    match event {
+                        InputEvent::Confirm => this.commit_place_rename(window, cx),
+                        InputEvent::Cancel => this.cancel_place_rename(window, cx),
+                        InputEvent::Changed => {}
+                    }
+                }),
+                cx.on_blur(&focus, window, |this, window, cx| {
+                    this.commit_place_rename(window, cx);
+                }),
+            ];
+        self.sidebar.update(cx, |s, _| {
+            s.place_rename = Some(PlaceRename {
+                path: url.to_path_buf(),
+                kind: PlaceRenameKind::RemoteFolder,
+                default: String::new(),
                 input,
                 _subscriptions: subscriptions,
             });
@@ -80,7 +141,12 @@ impl Workspace {
         let typed = rename.input.read(cx).committed_text();
         SettingsStore::global(cx).update(cx, |s, cx| {
             s.update(
-                |st| st.rename_place(&rename.path, &typed, &rename.default),
+                |st| match rename.kind {
+                    PlaceRenameKind::Name => {
+                        st.rename_place(&rename.path, &typed, &rename.default);
+                    }
+                    PlaceRenameKind::RemoteFolder => st.set_remote_folder(&rename.path, &typed),
+                },
                 cx,
             );
         });

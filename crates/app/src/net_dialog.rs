@@ -513,6 +513,7 @@ impl NetDialog {
                             place: RemotePlace {
                                 url: folder.to_path(),
                                 key_file,
+                                folder: None,
                                 other: serde_json::Map::new(),
                             },
                             save,

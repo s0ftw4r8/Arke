@@ -665,6 +665,10 @@ pub(crate) struct RemotePlace {
     pub(crate) url: PathBuf,
     /// SFTP private key file; `None` signs in with a password or an SSH agent.
     pub(crate) key_file: Option<PathBuf>,
+    /// Folder in the sidebar's Network section, `/`-separated for nested folders; `None` lists
+    /// the location at the top, as before folders existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub(crate) folder: Option<String>,
     /// Keys this version doesn't know, such as a later version's: kept and written back as they
     /// were, as [`Settings::other`] is.
     #[serde(flatten)]
@@ -900,6 +904,10 @@ pub(crate) struct Settings {
     /// Saved SFTP and WebDAV locations (sidebar Network section). Never holds a password: those
     /// stay in Windows Credential Manager.
     pub(crate) remote_places: Vec<RemotePlace>,
+    /// The folders of the Network section in the order the user put them (full `/`-separated
+    /// paths). Folders not listed here follow alphabetically, so removing a location never leaves
+    /// an empty folder behind.
+    pub(crate) remote_folder_order: Vec<String>,
     /// Origins (`http://user@host:port`) the user allowed to sign in over plain http, where the
     /// password crosses the network unencrypted. Per location and per user, never per network.
     pub(crate) insecure_http: Vec<String>,
@@ -1226,6 +1234,7 @@ impl Default for Settings {
             net_places: Vec::new(),
             net_places_removed: Vec::new(),
             remote_places: Vec::new(),
+            remote_folder_order: Vec::new(),
             insecure_http: Vec::new(),
             place_names: crate::place_names::Names::new(),
             favorite_names: crate::place_names::Names::new(),
@@ -1448,6 +1457,133 @@ impl Settings {
     pub(crate) fn forget_remote_place(&mut self, url: &Path) {
         self.remote_places.retain(|p| p.url != url);
         self.place_names.remove(&crate::place_names::key(url));
+    }
+
+    /// Adds sites imported from another program: new URLs go first, in the order given; an URL
+    /// already saved keeps its name, folder and key file, gaining only what it lacked. Returns
+    /// how many new locations were added.
+    pub(crate) fn import_remote_places(
+        &mut self,
+        places: impl IntoIterator<Item = RemotePlace>,
+    ) -> usize {
+        let mut added = Vec::new();
+        for mut place in places {
+            if let Some(saved) = self.remote_places.iter_mut().find(|p| p.url == place.url) {
+                if saved.key_file.is_none() {
+                    saved.key_file = place.key_file.take();
+                }
+                if saved.folder.is_none() {
+                    saved.folder = place.folder.take();
+                }
+            } else {
+                added.push(place);
+            }
+        }
+        if added.is_empty() {
+            return 0;
+        }
+        let count = added.len();
+        added.append(&mut self.remote_places);
+        self.remote_places = added;
+        count
+    }
+
+    /// Puts a saved remote location in `folder` (empty: at the top of the Network section).
+    /// Nothing happens for a location that isn't saved.
+    pub(crate) fn set_remote_folder(&mut self, url: &Path, folder: &str) {
+        let folder = crate::winscp::normalize_folder(folder);
+        if let Some(place) = self.remote_places.iter_mut().find(|p| p.url == url) {
+            place.folder = folder;
+        }
+    }
+
+    /// Every folder the saved locations are in, in the order the user dragged them: the folders
+    /// remembered first, then the rest by name. Only folders that hold a location are listed, so
+    /// removing the last location removes its folder.
+    pub(crate) fn remote_folders(&self) -> Vec<String> {
+        let mut folders: Vec<String> = Vec::new();
+        for place in &self.remote_places {
+            let Some(folder) = place.folder.as_deref() else {
+                continue;
+            };
+            let mut path = String::new();
+            for part in folder.split('/') {
+                if !path.is_empty() {
+                    path.push('/');
+                }
+                path.push_str(part);
+                if !folders.contains(&path) {
+                    folders.push(path.clone());
+                }
+            }
+        }
+        let mut ordered = Vec::with_capacity(folders.len());
+        for folder in &self.remote_folder_order {
+            if folders.contains(folder) && !ordered.contains(folder) {
+                ordered.push(folder.clone());
+            }
+        }
+        let mut rest: Vec<String> = folders
+            .into_iter()
+            .filter(|folder| !ordered.contains(folder))
+            .collect();
+        rest.sort_by_cached_key(|folder| folder.to_lowercase());
+        ordered.extend(rest);
+        ordered
+    }
+
+    /// Drags a saved location in the Network section: it goes into `folder` and is put just before
+    /// `anchor` when `before`, just after it otherwise; with no anchor it goes last in its folder.
+    /// Nothing happens for a location that isn't saved, or dropped on itself.
+    pub(crate) fn move_remote_place(
+        &mut self,
+        url: &Path,
+        anchor: Option<(&Path, bool)>,
+        folder: Option<&str>,
+    ) {
+        if anchor.is_some_and(|(anchor, _)| anchor == url) {
+            return;
+        }
+        let Some(ix) = self.remote_places.iter().position(|p| p.url == url) else {
+            return;
+        };
+        let mut place = self.remote_places.remove(ix);
+        place.folder = folder.and_then(crate::winscp::normalize_folder);
+        let at = match anchor {
+            Some((anchor, before)) => self
+                .remote_places
+                .iter()
+                .position(|p| p.url == anchor)
+                .map_or(
+                    self.remote_places.len(),
+                    |ix| if before { ix } else { ix + 1 },
+                ),
+            None => self.remote_places.len(),
+        };
+        self.remote_places.insert(at, place);
+    }
+
+    /// Drags a folder of the Network section just before `anchor` when `before`, just after it
+    /// otherwise; with no anchor it goes last. Nothing happens for a folder that doesn't exist or
+    /// is dropped on itself.
+    pub(crate) fn move_remote_folder(&mut self, folder: &str, anchor: Option<(&str, bool)>) {
+        if anchor.is_some_and(|(anchor, _)| anchor == folder) {
+            return;
+        }
+        let mut order = self.remote_folders();
+        let Some(ix) = order.iter().position(|f| f == folder) else {
+            return;
+        };
+        order.remove(ix);
+        let at = match anchor {
+            Some((anchor, before)) => order
+                .iter()
+                .position(|f| f == anchor)
+                .map_or(order.len(), |ix| if before { ix } else { ix + 1 }),
+            None => order.len(),
+        };
+        order.insert(at, folder.to_owned());
+        self.remote_folder_order = order;
     }
 
     /// Allows or takes back plain-http sign-in for a server (`origin`, see `RemoteUrl::origin`).
@@ -3110,6 +3246,7 @@ mod tests {
         let place = |url: &str, key: Option<&str>| RemotePlace {
             url: PathBuf::from(url),
             key_file: key.map(PathBuf::from),
+            folder: None,
             other: serde_json::Map::new(),
         };
         s.save_remote_place(place("sftp://a@nas", None));
@@ -3129,6 +3266,135 @@ mod tests {
             s.remote_places,
             [place("https://dav.example.com/files", None)]
         );
+    }
+
+    #[test]
+    fn imported_places_keep_existing_names_folders_and_keys() {
+        let mut s = Settings::default();
+        let place = |url: &str, folder: Option<&str>, key: Option<&str>| RemotePlace {
+            url: PathBuf::from(url),
+            key_file: key.map(PathBuf::from),
+            folder: folder.map(str::to_owned),
+            other: serde_json::Map::new(),
+        };
+        s.save_remote_place(place("sftp://a@nas", Some("Mine"), None));
+        s.place_names.insert(
+            crate::place_names::key(Path::new("sftp://a@nas")),
+            "NAS".into(),
+        );
+        let added = s.import_remote_places([
+            place("sftp://a@nas", Some("Work"), Some(r"C:\k\id")),
+            place("https://dav.example.com", Some("Work/Europe"), None),
+        ]);
+        assert_eq!(added, 1);
+        assert_eq!(s.remote_places.len(), 2);
+        // The new place is first, in WinSCP's tree.
+        assert_eq!(
+            s.remote_places[0].url,
+            PathBuf::from("https://dav.example.com")
+        );
+        assert_eq!(s.remote_places[0].folder.as_deref(), Some("Work/Europe"));
+        // The saved one keeps its name and folder, and gains the key it lacked.
+        assert_eq!(s.place_name(Path::new("sftp://a@nas")), Some("NAS"));
+        assert_eq!(s.remote_places[1].folder.as_deref(), Some("Mine"));
+        assert_eq!(
+            s.remote_places[1].key_file.as_deref(),
+            Some(Path::new(r"C:\k\id"))
+        );
+        assert_eq!(
+            s.import_remote_places([place("sftp://a@nas", Some("Else"), None)]),
+            0
+        );
+        assert_eq!(s.remote_places[1].folder.as_deref(), Some("Mine"));
+        s.set_remote_folder(Path::new("https://dav.example.com"), r"Work\Europe / Asia");
+        assert_eq!(
+            s.remote_places[0].folder.as_deref(),
+            Some("Work/Europe/Asia")
+        );
+        s.set_remote_folder(Path::new("https://dav.example.com"), "  ");
+        assert_eq!(s.remote_places[0].folder, None);
+    }
+
+    /// Dragging locations and folders in the Network section: a location dropped on a folder (or
+    /// on a location) joins it, and both locations and folders keep the order they were dropped
+    /// in.
+    #[test]
+    fn dragged_places_and_folders_keep_their_order() {
+        let place = |url: &str, folder: Option<&str>| RemotePlace {
+            url: PathBuf::from(url),
+            key_file: None,
+            folder: folder.map(str::to_owned),
+            other: serde_json::Map::new(),
+        };
+        let mut s = Settings::default();
+        s.save_remote_place(place("sftp://a@nas", None));
+        s.save_remote_place(place("sftp://b@nas", None));
+        s.save_remote_place(place("sftp://c@nas", Some("Work")));
+        s.save_remote_place(place("sftp://d@nas", Some("Work/Europe")));
+        // Newest first.
+        let urls = |s: &Settings| -> Vec<String> {
+            s.remote_places
+                .iter()
+                .map(|p| p.url.to_string_lossy().into_owned())
+                .collect()
+        };
+        assert_eq!(
+            urls(&s),
+            [
+                "sftp://d@nas",
+                "sftp://c@nas",
+                "sftp://b@nas",
+                "sftp://a@nas"
+            ]
+        );
+
+        // Onto a location: before it, in its folder.
+        s.move_remote_place(
+            Path::new("sftp://b@nas"),
+            Some((Path::new("sftp://c@nas"), true)),
+            Some("Work"),
+        );
+        assert_eq!(
+            urls(&s),
+            [
+                "sftp://d@nas",
+                "sftp://b@nas",
+                "sftp://c@nas",
+                "sftp://a@nas"
+            ]
+        );
+        assert_eq!(s.remote_places[1].folder.as_deref(), Some("Work"));
+
+        // Onto a folder: into it, at its end; and back out onto a top-level location.
+        s.move_remote_place(Path::new("sftp://a@nas"), None, Some("Work/Europe"));
+        assert_eq!(
+            s.remote_places.last().unwrap().folder.as_deref(),
+            Some("Work/Europe")
+        );
+        s.move_remote_place(
+            Path::new("sftp://a@nas"),
+            Some((Path::new("sftp://c@nas"), false)),
+            None,
+        );
+        assert_eq!(s.remote_places[3].folder, None);
+        // Dropped on itself: nothing changes.
+        let before = s.remote_places.clone();
+        s.move_remote_place(
+            Path::new("sftp://c@nas"),
+            Some((Path::new("sftp://c@nas"), true)),
+            None,
+        );
+        assert_eq!(s.remote_places, before);
+
+        // Folders follow the remembered order; any not remembered follow by name, and folders
+        // that hold nothing are not listed.
+        s.remote_folder_order = vec!["Gone".to_owned()];
+        assert_eq!(s.remote_folders(), ["Work", "Work/Europe"]);
+        s.move_remote_folder("Work", Some(("Work/Europe", false)));
+        assert_eq!(s.remote_folders(), ["Work/Europe", "Work"]);
+        // A folder that isn't there is left alone.
+        s.move_remote_folder("Missing", Some(("Work", true)));
+        assert_eq!(s.remote_folders(), ["Work/Europe", "Work"]);
     }
 
     #[test]
@@ -3506,6 +3772,7 @@ mod tests {
             remote_places: vec![RemotePlace {
                 url: PathBuf::from("sftp://a@nas"),
                 key_file: Some(PathBuf::from(r"C:\k\id_ed25519")),
+                folder: Some("Work".into()),
                 other: serde_json::Map::new(),
             }],
             column_widths: ColumnWidths {
@@ -3571,7 +3838,7 @@ mod tests {
             keys("/properties_window"),
             ["height", "scale", "width", "x", "y"]
         );
-        assert_eq!(keys("/remote_places/0"), ["key_file", "url"]);
+        assert_eq!(keys("/remote_places/0"), ["folder", "key_file", "url"]);
         assert_eq!(
             keys("/column_widths"),
             [

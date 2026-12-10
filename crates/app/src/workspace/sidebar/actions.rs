@@ -9,7 +9,7 @@ use rust_i18n::t;
 
 use super::{Sidebar, SidebarAction, SidebarEvent};
 use crate::explorer::Explorer;
-use crate::settings::{SettingsStore, SidebarSection};
+use crate::settings::{RemotePlace, SettingsStore, SidebarSection};
 use crate::shell::PlaceKind;
 use crate::workspace::Workspace;
 
@@ -31,6 +31,12 @@ impl Workspace {
             }
             SidebarEvent::ToggleFolder { path, favorite } => {
                 self.toggle_expand(path.clone(), *favorite, cx);
+            }
+            SidebarEvent::ToggleRemoteFolder(folder) => {
+                // Opening and closing both redraw: the row's children come and go.
+                self.sidebar
+                    .update(cx, |s, _| s.toggle_remote_folder(folder));
+                cx.notify();
             }
             SidebarEvent::Action(action) => {
                 self.run_sidebar_action(action.clone(), window, cx);
@@ -74,6 +80,71 @@ impl Workspace {
             let remotes = Arc::clone(&self.services.remotes);
             crate::explorer::spawn_thread("remote-forget", move || remotes.forget(&gone));
         }
+    }
+
+    /// Imports saved sites from a WinSCP INI file: the Windows "Open" dialog on a background
+    /// thread, then the file read there too, and its sites added to the Network section in the
+    /// folders WinSCP had them in.
+    fn import_winscp(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let request = crate::shell::PickRequest {
+            title: t!("sidebar.import_winscp_title").into_owned(),
+            filter_name: t!("sidebar.import_winscp_filter").into_owned(),
+            patterns: "*.ini;*.txt".to_owned(),
+            folder: crate::winscp::default_folder(),
+        };
+        let shell = Arc::clone(&self.services.shell);
+        let owner = Explorer::owner_from(window);
+        let (tx, rx) = flume::bounded(1);
+        crate::explorer::spawn_thread("pick-winscp", move || {
+            let _ = tx.send(shell.pick_file(&request, owner));
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(path))) = rx.recv_async().await else {
+                return;
+            };
+            let (tx, rx) = flume::bounded(1);
+            crate::explorer::spawn_thread("read-winscp", move || {
+                let _ = tx.send(crate::winscp::read(&path));
+            });
+            let Ok(parsed) = rx.recv_async().await else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| match parsed {
+                Ok(parsed) => this.finish_winscp_import(parsed, cx),
+                Err(err) => log::warn!("WinSCP settings could not be read: {err}"),
+            });
+        })
+        .detach();
+    }
+
+    /// Adds the sites a WinSCP file held. FTP and S3 sites have no Arke equivalent and stay out.
+    fn finish_winscp_import(&mut self, parsed: crate::winscp::Parsed, cx: &mut Context<Self>) {
+        let crate::winscp::Parsed {
+            sessions,
+            unsupported,
+        } = parsed;
+        let places = sessions.into_iter().map(|session| RemotePlace {
+            url: session.url,
+            key_file: session.key_file,
+            folder: session.folder,
+            other: serde_json::Map::new(),
+        });
+        let added = SettingsStore::global(cx).update(cx, |s, cx| {
+            let mut added = 0;
+            s.update(|st| added = st.import_remote_places(places), cx);
+            added
+        });
+        log::info!("WinSCP import added {added} locations; {unsupported} sites not supported");
+        let notice = if added == 0 {
+            t!("sidebar.import_winscp_none").into_owned()
+        } else {
+            t!("sidebar.import_winscp_done", count = added).into_owned()
+        };
+        self.active_view().update(cx, |view, cx| {
+            view.notice.text = Some(notice);
+            cx.notify();
+        });
+        cx.notify();
     }
 
     #[expect(clippy::too_many_lines, reason = "One arm per sidebar action")]
@@ -290,6 +361,10 @@ impl Workspace {
                 });
             }
             SidebarAction::ForgetRemote(url) => self.forget_remote(&url, cx),
+            SidebarAction::MoveToRemoteFolder(url) => {
+                self.start_remote_folder_edit(&url, window, cx);
+            }
+            SidebarAction::ImportWinScp => self.import_winscp(window, cx),
             SidebarAction::RequireSecure(url) => {
                 crate::remote_shell::revoke_insecure_http(&self.services.remotes, &url, cx);
             }

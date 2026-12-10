@@ -7,14 +7,15 @@ use std::rc::Rc;
 use std::sync::Arc;
 
 use gpui::{
-    AnyElement, App, Context, Div, MouseButton, MouseDownEvent, MouseMoveEvent, Pixels,
-    ScrollHandle, SharedString, Stateful, div, prelude::*, px,
+    AnyElement, App, Context, Div, DragMoveEvent, MouseButton, MouseDownEvent, MouseMoveEvent,
+    Pixels, ScrollHandle, SharedString, Stateful, div, prelude::*, px,
 };
 use rust_i18n::t;
 
 use super::Sidebar;
 use super::sections::{section_id, section_label, section_rule};
 use super::tabs::tab_layout_button;
+use super::tree::DraggedRemote;
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
 use crate::explorer::drop_policy::Target as DropTarget;
@@ -587,6 +588,15 @@ impl Sidebar {
             .on_action(self.on_window(Workspace::sidebar_move_last))
             .a11y_announce(|| self.keys.said())
             .relative()
+            // A dragged Network location or folder over anything but a row that takes it leaves
+            // no insertion mark behind (the rows set their own mark as the drag moves over them).
+            .on_drag_move(
+                cx.listener(|this, _: &DragMoveEvent<DraggedRemote>, _, cx| {
+                    if this.remote_drop.take().is_some() {
+                        cx.notify();
+                    }
+                }),
+            )
             .children(self.pin_out_watch(cx))
             .flex()
             .flex_col()

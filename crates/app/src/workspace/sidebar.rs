@@ -136,6 +136,10 @@ pub(super) enum SidebarAction {
     ForgetShare(PathBuf),
     /// Remove a saved SFTP/WebDAV location (and its saved password).
     ForgetRemote(PathBuf),
+    /// Put a saved SFTP/WebDAV location in a folder of the Network section, typed in place.
+    MoveToRemoteFolder(PathBuf),
+    /// Import saved sites from a WinSCP INI file.
+    ImportWinScp,
     /// Take back the plain-http sign-in allowed for a WebDAV location (#252).
     RequireSecure(PathBuf),
     /// Add to or remove from global search's network locations.
@@ -364,6 +368,9 @@ pub(crate) struct Sidebar {
     _stores_watch: Vec<Subscription>,
     /// The folder trees: open folders and listed children.
     pub(super) tree: Tree,
+    /// The row of the Network section a dragged remote location or folder is over, and where it
+    /// would land (into a folder, or above or below the row), as of the last mouse move over it.
+    pub(super) remote_drop: Option<(tree::RemoteDropTarget, tree::RemoteDropZone)>,
     /// The full sidebar open over the collapsed one (`rail.rs` keeps it).
     pub(super) peek: super::rail::Peek,
     /// The sidebar has the keyboard (F6, `sidebar_keys`).
@@ -477,6 +484,7 @@ impl Sidebar {
                 cx,
             ),
             tree: Tree::default(),
+            remote_drop: None,
             peek: super::rail::Peek::default(),
             focus,
             pin_target: pindrop::PinTarget::default(),
@@ -624,10 +632,14 @@ impl Sidebar {
         }
     }
 
-    /// The box to draw in the tree for `path`, while it is the place being renamed (Home draws
-    /// it instead when it shows).
+    /// The box to draw in the tree for `path`, while it is the place being renamed (Home draws a
+    /// place's name box instead when it shows; a saved location's folder is only edited here).
     fn place_rename_box(&self, path: &Path) -> Option<Entity<TextInput>> {
-        if self.props.home_open {
+        let remote_folder = self
+            .place_rename
+            .as_ref()
+            .is_some_and(|r| r.kind == super::place_rename::PlaceRenameKind::RemoteFolder);
+        if self.props.home_open && !remote_folder {
             return None;
         }
         self.place_rename_input(path)
@@ -736,6 +748,9 @@ pub(super) enum SidebarEvent {
     /// The folder `path` of the tree under the favorites (`favorite`) or This PC is to expand
     /// or collapse.
     ToggleFolder { path: PathBuf, favorite: bool },
+    /// The saved remote locations' folder `folder` in the Network section is to expand or
+    /// collapse.
+    ToggleRemoteFolder(String),
     /// One of the sidebar's actions, as a menu row would run it.
     Action(SidebarAction),
     /// A menu the sidebar built (a heading's) opens at `position`.
@@ -1012,6 +1027,10 @@ impl Render for Sidebar {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         crate::redraw::drawing(cx.entity_id());
         self.window_scale.set(window.scale_factor());
+        // A drag that ended anywhere (also outside the sidebar) leaves no insertion mark behind.
+        if !cx.has_active_drag() {
+            self.remote_drop = None;
+        }
         // The layout editor open: the places' rows note where they are, to slide when the
         // sections change order.
         let editing = crate::layout::marks::on();

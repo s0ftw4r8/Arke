@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use arke_core::filetype::FileKind;
 use gpui::{
-    AnimationExt, AnyElement, App, ClickEvent, Context, MouseButton, MouseDownEvent, Pixels,
-    SharedString, div, prelude::*, relative, svg,
+    AnimationExt, AnyElement, App, ClickEvent, Context, DragMoveEvent, MouseButton, MouseDownEvent,
+    Pixels, SharedString, div, prelude::*, relative, svg,
 };
 use rust_i18n::t;
 
@@ -25,7 +25,7 @@ use crate::explorer::{DropPlace, kind_icon};
 use crate::place_names::share_label;
 use crate::settings::{SettingsStore, SidebarSection};
 use crate::shell::{KnownFolder, Place, PlaceKind};
-use crate::theme;
+use crate::theme::{self, UiFont as _};
 use crate::workspace::sidebar_keys::{Expand, NavRow};
 use crate::workspace::{Tooltip, TooltipBelowExt as _, Workspace};
 
@@ -36,6 +36,77 @@ fn tree_indent() -> gpui::Pixels {
 /// Drive usage bar: thin, under the label, inside the row (the row keeps its height).
 fn usage_bar_h() -> gpui::Pixels {
     crate::theme::scaled_px(3.)
+}
+
+/// A saved remote location or one of the folders holding them, dragged in the Network section.
+#[derive(Clone)]
+pub(super) enum DraggedRemote {
+    Place { url: PathBuf, label: SharedString },
+    Folder { folder: String, label: SharedString },
+}
+
+/// Where a dragged remote location or folder would land on the row under the pointer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum RemoteDropZone {
+    /// Inside the folder whose row it is, after the locations already there (a location dragged
+    /// onto a folder).
+    Into,
+    /// Just above the row.
+    Before,
+    /// Just below the row.
+    After,
+}
+
+/// The row a dragged remote location or folder is over, and where it would land (`zone`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub(crate) enum RemoteDropTarget {
+    Place(PathBuf),
+    Folder(String),
+}
+
+/// A saved remote location's row: what dragging it carries, and the folder it is in.
+pub(super) struct RemoteRow {
+    pub(super) drag: DraggedRemote,
+    pub(super) folder: Option<String>,
+}
+
+/// The copy of a dragged remote location or folder that follows the pointer.
+pub(super) struct RemotePreview {
+    dragged: DraggedRemote,
+}
+
+impl gpui::Render for RemotePreview {
+    fn render(&mut self, _window: &mut gpui::Window, _cx: &mut Context<Self>) -> impl IntoElement {
+        remote_drag_preview(&self.dragged)
+    }
+}
+
+/// What follows the pointer for a dragged remote location or folder: a small chip with its icon
+/// and name.
+fn remote_drag_preview(dragged: &DraggedRemote) -> AnyElement {
+    let (icon, label) = match dragged {
+        DraggedRemote::Place { label, .. } => (Icon::NetDrive, label.clone()),
+        DraggedRemote::Folder { label, .. } => (Icon::Folder, label.clone()),
+    };
+    div()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .px(theme::s_8())
+        .h(theme::h_row_side())
+        .rounded(theme::r_8())
+        .bg(theme::frame_solid())
+        .shadow(theme::elev_float())
+        .ui_font()
+        .text_size(theme::fs_14())
+        .text_color(theme::text())
+        .child(crate::assets::tinted(
+            icon,
+            theme::icon(),
+            theme::text_muted(),
+        ))
+        .child(div().max_w(theme::scaled_px(240.)).truncate().child(label))
+        .into_any_element()
 }
 
 /// Free space shown on a drive row: the text on the right and the used share for the bar.
@@ -68,6 +139,8 @@ pub(crate) struct Tree {
     children: std::collections::HashMap<PathBuf, TreeChildren>,
     /// Folders a background check found to have no subfolders (no chevron in the tree).
     leaf: HashSet<PathBuf>,
+    /// Remote locations' folders in the Network section the user collapsed (they start open).
+    remote_closed: HashSet<String>,
 }
 
 impl Tree {
@@ -90,6 +163,21 @@ impl Tree {
     /// A background check found that `path` has no subfolders.
     pub(crate) fn is_leaf(&self, path: &Path) -> bool {
         self.leaf.contains(path)
+    }
+
+    /// Whether the Network section's folder `folder` is open (folders start open).
+    pub(crate) fn remote_folder_open(&self, folder: &str) -> bool {
+        !self.remote_closed.contains(folder)
+    }
+
+    /// Opens or closes the Network section's folder `folder`; whether it is open now.
+    fn toggle_remote_folder(&mut self, folder: &str) -> bool {
+        if self.remote_closed.remove(folder) {
+            true
+        } else {
+            self.remote_closed.insert(folder.to_owned());
+            false
+        }
     }
 
     /// The row's cue, if `path` in the tree under the favorites (`favorite`) or This PC was just
@@ -211,6 +299,11 @@ impl Sidebar {
         self.tree.toggle(path, favorite)
     }
 
+    /// Opens or closes a folder of saved remote locations in the Network section.
+    pub(super) fn toggle_remote_folder(&mut self, folder: &str) -> bool {
+        self.tree.toggle_remote_folder(folder)
+    }
+
     /// These folders are gone and these have appeared (`new`, each with its parent's path
     /// listed): the tree drops and adds their nodes without reading anything. A folder that was
     /// open or under the keyboard cursor is forgotten with what was under it, and the cursor
@@ -321,10 +414,13 @@ impl Sidebar {
         parent: Option<&SharedString>,
         current: Option<&Path>,
         favorite: bool,
+        remote: Option<RemoteRow>,
         out: &mut Vec<AnyElement>,
         cx: &mut Context<Self>,
     ) {
-        let expanded = self.tree.is_open(path, favorite);
+        // A saved remote location is a leaf: it opens as a location, never as a tree node.
+        let is_remote = remote.is_some();
+        let expanded = !is_remote && self.tree.is_open(path, favorite);
         // Just toggled: animate the chevron and the rows that appear.
         let cue = self
             .tree
@@ -340,9 +436,10 @@ impl Sidebar {
         // Shared, not borrowed: the rows under it are drawn with the window's context.
         let children = self.tree.children(path).cloned();
         // No chevron when the node was listed with no children, or a background check found no subfolders,
-        // so users do not expand a folder only to find it empty.
-        let leaf =
-            matches!(&children, Some(Some(list)) if list.is_empty()) || self.tree.is_leaf(path);
+        // so users do not expand a folder only to find it empty. A saved remote location is a leaf.
+        let leaf = is_remote
+            || matches!(&children, Some(Some(list)) if list.is_empty())
+            || self.tree.is_leaf(path);
         // An expanded folder can draw hundreds of rows on every frame: the row's handlers share
         // one copy of its path, and copy it again only when they fire.
         let shared: Rc<Path> = Rc::from(path);
@@ -473,6 +570,97 @@ impl Sidebar {
                         cx.new(|_| Tooltip(text.into_owned().into())).into()
                     })
                 });
+        let row = match remote {
+            Some(remote) => {
+                let dragged = remote.drag.clone();
+                let folder = remote.folder;
+                let target_url = path.to_path_buf();
+                let hover_url = target_url.clone();
+                let mark = match &self.remote_drop {
+                    Some((RemoteDropTarget::Place(target), zone)) if target == path => match zone {
+                        RemoteDropZone::Before => Some(true),
+                        RemoteDropZone::After => Some(false),
+                        RemoteDropZone::Into => None,
+                    },
+                    _ => None,
+                };
+                row.when_some(mark, |d, before| {
+                    d.child(crate::workspace::pindrop::insertion_mark(false, before))
+                })
+                .on_drag(dragged, |dragged, _, _, cx| {
+                    cx.new(|_| RemotePreview {
+                        dragged: dragged.clone(),
+                    })
+                })
+                .drag_over::<DraggedRemote>(|s, dragged, _, _| match dragged {
+                    DraggedRemote::Place { .. } => s.bg(theme::signal_wash()),
+                    DraggedRemote::Folder { .. } => s,
+                })
+                .on_drag_move(
+                    cx.listener(move |this, e: &DragMoveEvent<DraggedRemote>, _, cx| {
+                        // Every row hears every move: only the one under the pointer marks it.
+                        if !e.bounds.contains(&e.event.position) {
+                            return;
+                        }
+                        // Only locations land on a location's row: a folder keeps its own rows.
+                        if !matches!(
+                            e.dragged_item().downcast_ref::<DraggedRemote>(),
+                            Some(DraggedRemote::Place { .. })
+                        ) {
+                            if matches!(this.remote_drop, Some((RemoteDropTarget::Place(_), _))) {
+                                this.remote_drop = None;
+                                cx.notify();
+                            }
+                            return;
+                        }
+                        let zone = if e.event.position.y < e.bounds.center().y {
+                            RemoteDropZone::Before
+                        } else {
+                            RemoteDropZone::After
+                        };
+                        let mark = (RemoteDropTarget::Place(hover_url.clone()), zone);
+                        if this.remote_drop.as_ref() != Some(&mark) {
+                            this.remote_drop = Some(mark);
+                            cx.notify();
+                        }
+                    }),
+                )
+                .on_drop(cx.listener(
+                    move |this, dragged: &DraggedRemote, _, cx| {
+                        let before = match this.remote_drop.take() {
+                            Some((RemoteDropTarget::Place(target), RemoteDropZone::Before))
+                                if target == target_url =>
+                            {
+                                true
+                            }
+                            Some((RemoteDropTarget::Place(target), RemoteDropZone::After))
+                                if target == target_url =>
+                            {
+                                false
+                            }
+                            _ => true,
+                        };
+                        let DraggedRemote::Place { url: moved, .. } = dragged else {
+                            return;
+                        };
+                        let folder = folder.clone();
+                        SettingsStore::global(cx).update(cx, |s, cx| {
+                            s.update(
+                                |st| {
+                                    st.move_remote_place(
+                                        moved,
+                                        Some((&target_url, before)),
+                                        folder.as_deref(),
+                                    );
+                                },
+                                cx,
+                            );
+                        });
+                    },
+                ))
+            }
+            None => row,
+        };
         // Only made while the keyboard is in the sidebar or a screen reader is attached.
         let at = shared;
         let row_menu = Rc::clone(&at);
@@ -535,6 +723,7 @@ impl Sidebar {
                         Some(&key),
                         current,
                         favorite,
+                        None,
                         out,
                         cx,
                     );
@@ -654,9 +843,32 @@ impl Sidebar {
             self.section_header(
                 SidebarSection::Network,
                 collapsed,
-                vec![map_drive_button(cx).into_any_element()],
+                vec![
+                    import_winscp_button(cx).into_any_element(),
+                    map_drive_button(cx).into_any_element(),
+                ],
                 cx,
             )
+            // A saved location let go on the heading leaves its folder, back to the top.
+            .drag_over::<DraggedRemote>(|s, dragged, _, _| match dragged {
+                DraggedRemote::Place { .. } => s.bg(theme::signal_wash()),
+                DraggedRemote::Folder { .. } => s,
+            })
+            .on_drag_move(
+                cx.listener(|this, _: &DragMoveEvent<DraggedRemote>, _, cx| {
+                    // Off the rows (here, on the heading): no insertion mark stays behind.
+                    if this.remote_drop.take().is_some() {
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_drop(cx.listener(|_, dragged: &DraggedRemote, _, cx| {
+                if let DraggedRemote::Place { url, .. } = dragged {
+                    SettingsStore::global(cx).update(cx, |s, cx| {
+                        s.update(|st| st.move_remote_place(url, None, None), cx);
+                    });
+                }
+            }))
             .into_any_element(),
         );
         // Collapsed to its heading; adding a location stays one click away.
@@ -692,14 +904,15 @@ impl Sidebar {
                     (share, label)
                 })
                 .collect();
-            // Saved SFTP and WebDAV locations; not contacted until expanded or opened.
-            let remotes: Vec<(PathBuf, String)> = settings
+            // Saved SFTP and WebDAV locations; not contacted until expanded or opened. Their
+            // folder is the one the Network section groups them by.
+            let remotes: Vec<(PathBuf, String, Option<String>)> = settings
                 .remote_places
                 .iter()
                 .map(|p| {
                     let label = crate::place_names::shown_name(names, &p.url)
                         .unwrap_or_else(|| remote_label(&p.url));
-                    (p.url.clone(), label)
+                    (p.url.clone(), label, p.folder.clone())
                 })
                 .collect();
             (shares, remotes)
@@ -714,25 +927,250 @@ impl Sidebar {
                 None,
                 current,
                 false,
+                None,
                 out,
                 cx,
             );
         }
-        for (url, label) in remotes {
-            self.render_tree(
-                &url,
-                label,
-                None,
-                Some(Icon::NetDrive),
-                0,
-                None,
-                current,
-                false,
-                out,
-                cx,
-            );
-        }
+        self.render_remotes(&remotes, current, out, cx);
         self.drop_in(SidebarSection::Network, out, start);
+    }
+
+    /// Saved remote locations, grouped by the folders they were put in. A location without a
+    /// folder stays at the top; folders nest as in WinSCP.
+    fn render_remotes(
+        &self,
+        remotes: &[(PathBuf, String, Option<String>)],
+        current: Option<&Path>,
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        // The user's own order of the folders, which dragging changes.
+        let folders = SettingsStore::global(cx).read(cx).settings.remote_folders();
+        for (url, label, folder) in remotes {
+            if folder.is_none() {
+                self.render_tree(
+                    url,
+                    label.clone(),
+                    None,
+                    Some(Icon::NetDrive),
+                    0,
+                    None,
+                    current,
+                    false,
+                    Some(RemoteRow {
+                        drag: DraggedRemote::Place {
+                            url: url.clone(),
+                            label: label.clone().into(),
+                        },
+                        folder: None,
+                    }),
+                    out,
+                    cx,
+                );
+            }
+        }
+        for folder in &folders {
+            if !folder.contains('/') {
+                self.render_remote_folder(folder, 0, remotes, &folders, current, out, cx);
+            }
+        }
+    }
+
+    /// One folder of saved remote locations in the Network section, and what is in it while it is
+    /// open. `folders`: every folder, to find the ones directly under this one.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one folder row, what it drags and takes, and what is drawn inside it"
+    )]
+    fn render_remote_folder(
+        &self,
+        folder: &str,
+        depth: usize,
+        remotes: &[(PathBuf, String, Option<String>)],
+        folders: &[String],
+        current: Option<&Path>,
+        out: &mut Vec<AnyElement>,
+        cx: &mut Context<Self>,
+    ) {
+        let open = self.tree.remote_folder_open(folder);
+        let label = folder.rsplit('/').next().unwrap_or(folder).to_owned();
+        let id = SharedString::from(format!("remote-folder-{depth}-{folder}"));
+        let toggle_key = folder.to_owned();
+        let drag_folder = folder.to_owned();
+        let hover_folder = folder.to_owned();
+        let drop_folder = folder.to_owned();
+        // The name the rows in the folder (and its folders) are drawn under for a screen reader.
+        let a11y_key = SharedString::from(format!("remote-folder-{folder}"));
+        let parent_key = folder
+            .rsplit_once('/')
+            .map(|(above, _)| SharedString::from(format!("remote-folder-{above}")));
+        let turn = if open {
+            gpui::Transformation::rotate(gpui::percentage(0.25))
+        } else {
+            gpui::Transformation::rotate(gpui::percentage(0.))
+        };
+        let mark = match &self.remote_drop {
+            Some((RemoteDropTarget::Folder(target), zone)) if target == folder => match zone {
+                RemoteDropZone::Before => Some(true),
+                RemoteDropZone::After => Some(false),
+                // A location dropped on the folder goes inside it, not between rows.
+                RemoteDropZone::Into => None,
+            },
+            _ => None,
+        };
+        let row = div()
+            .id(id.clone())
+            .debug_selector(move || id.to_string())
+            .a11y(gpui::Role::TreeItem, label.clone())
+            // A folder with its locations under it, as the tree rows above are read.
+            .a11y_tree_row(open.then_some(&a11y_key), parent_key.as_ref())
+            .a11y_open_close(open, cx.entity().downgrade(), {
+                let toggle = toggle_key.clone();
+                move |this, _, cx| {
+                    this.toggle_remote_folder(&toggle);
+                    cx.notify();
+                }
+            })
+            .relative()
+            .h(theme::h_row_side())
+            .flex()
+            .flex_none()
+            .items_center()
+            .gap(theme::s_4())
+            .pl(tree_indent() * depth as f32 + theme::s_4())
+            .pr(theme::s_8())
+            .rounded(theme::r_8())
+            .cursor_pointer()
+            .hover(|s| s.bg(theme::wash()))
+            .child(
+                svg()
+                    .path(Icon::ChevronRight.path())
+                    .size(theme::icon_sm())
+                    .text_color(theme::text_subtle())
+                    .with_transformation(turn),
+            )
+            .child(crate::assets::tinted(
+                Icon::Folder,
+                theme::icon(),
+                theme::text_muted(),
+            ))
+            .child(
+                div()
+                    .flex_1()
+                    .min_w_0()
+                    .truncate()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_muted())
+                    .child(label.clone()),
+            )
+            .when_some(mark, |d, before| {
+                d.child(crate::workspace::pindrop::insertion_mark(false, before))
+            })
+            .on_drag(
+                DraggedRemote::Folder {
+                    folder: drag_folder,
+                    label: label.into(),
+                },
+                |dragged, _, _, cx| {
+                    cx.new(|_| RemotePreview {
+                        dragged: dragged.clone(),
+                    })
+                },
+            )
+            .drag_over::<DraggedRemote>(|s, _: &DraggedRemote, _, _| s.bg(theme::signal_wash()))
+            .on_drag_move(
+                cx.listener(move |this, e: &DragMoveEvent<DraggedRemote>, _, cx| {
+                    // Every row hears every move: only the one under the pointer marks it.
+                    if !e.bounds.contains(&e.event.position) {
+                        return;
+                    }
+                    let zone = match e.dragged_item().downcast_ref::<DraggedRemote>() {
+                        // A location dropped on a folder goes into it.
+                        Some(DraggedRemote::Place { .. }) => RemoteDropZone::Into,
+                        // A folder goes between the folders, above or below this row.
+                        Some(DraggedRemote::Folder { .. }) => {
+                            if e.event.position.y < e.bounds.center().y {
+                                RemoteDropZone::Before
+                            } else {
+                                RemoteDropZone::After
+                            }
+                        }
+                        None => return,
+                    };
+                    let mark = (RemoteDropTarget::Folder(hover_folder.clone()), zone);
+                    if this.remote_drop.as_ref() != Some(&mark) {
+                        this.remote_drop = Some(mark);
+                        cx.notify();
+                    }
+                }),
+            )
+            .on_drop(cx.listener(move |this, dragged: &DraggedRemote, _, cx| {
+                let (target, zone) = match this.remote_drop.take() {
+                    Some((RemoteDropTarget::Folder(target), zone)) if target == drop_folder => {
+                        (target, zone)
+                    }
+                    _ => (drop_folder.clone(), RemoteDropZone::Into),
+                };
+                match dragged {
+                    DraggedRemote::Place { url, .. } => {
+                        // Into this folder, at its end.
+                        SettingsStore::global(cx).update(cx, |s, cx| {
+                            s.update(|st| st.move_remote_place(url, None, Some(&target)), cx);
+                        });
+                    }
+                    DraggedRemote::Folder { folder: moved, .. } => {
+                        if moved != &target {
+                            let before = zone != RemoteDropZone::After;
+                            SettingsStore::global(cx).update(cx, |s, cx| {
+                                s.update(
+                                    |st| st.move_remote_folder(moved, Some((&target, before))),
+                                    cx,
+                                );
+                            });
+                        }
+                    }
+                }
+            }))
+            .on_click(cx.listener(move |_, _: &ClickEvent, _, cx| {
+                cx.emit(SidebarEvent::ToggleRemoteFolder(toggle_key.clone()));
+            }));
+        out.push(row.into_any_element());
+        if !open {
+            return;
+        }
+        let parent = SharedString::from(format!("remote-folder-{folder}"));
+        for (url, label, place_folder) in remotes {
+            if place_folder.as_deref() == Some(folder) {
+                self.render_tree(
+                    url,
+                    label.clone(),
+                    None,
+                    Some(Icon::NetDrive),
+                    depth + 1,
+                    Some(&parent),
+                    current,
+                    false,
+                    Some(RemoteRow {
+                        drag: DraggedRemote::Place {
+                            url: url.clone(),
+                            label: label.clone().into(),
+                        },
+                        folder: Some(folder.to_owned()),
+                    }),
+                    out,
+                    cx,
+                );
+            }
+        }
+        for child in folders {
+            if child
+                .rsplit_once('/')
+                .is_some_and(|(above, _)| above == folder)
+            {
+                self.render_remote_folder(child, depth + 1, remotes, folders, current, out, cx);
+            }
+        }
     }
 
     fn render_device(
@@ -773,6 +1211,7 @@ impl Sidebar {
             None,
             current,
             false,
+            None,
             out,
             cx,
         );
@@ -955,6 +1394,22 @@ fn map_drive_button(cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
         cx.emit(SidebarEvent::Action(SidebarAction::MapDrive));
     }))
     .tooltip_below(t!("sidebar.add_location"))
+}
+
+/// Button next to the Network header: imports saved sites from a WinSCP INI file.
+fn import_winscp_button(cx: &mut Context<Sidebar>) -> impl IntoElement + use<> {
+    IconButton::new(
+        "import-winscp",
+        Icon::KfDownload,
+        t!("sidebar.import_winscp").into_owned(),
+    )
+    .size(IconButtonSize::Compact)
+    .icon_color(theme::text_subtle())
+    .into_div()
+    .on_click(cx.listener(|_, _: &ClickEvent, _, cx| {
+        cx.emit(SidebarEvent::Action(SidebarAction::ImportWinScp));
+    }))
+    .tooltip_below(t!("sidebar.import_winscp"))
 }
 
 /// Placeholder row while a tree node is listing its children.

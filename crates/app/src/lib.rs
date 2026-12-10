@@ -135,6 +135,7 @@ mod update_sig;
 mod video_host;
 mod whats_new;
 mod window_place;
+mod winscp;
 mod workspace;
 
 #[cfg(test)]

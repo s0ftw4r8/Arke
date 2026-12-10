@@ -273,6 +273,7 @@ impl Sidebar {
                 None,
                 current,
                 true,
+                None,
                 &mut pinned_rows,
                 cx,
             );

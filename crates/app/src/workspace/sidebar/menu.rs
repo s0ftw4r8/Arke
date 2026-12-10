@@ -61,6 +61,8 @@ const fn menu_glyph(action: &SidebarAction) -> Option<Icon> {
         A::DiskCleanup(_) | A::EmptyRecycleBin => Icon::Trash,
         A::DisconnectDrive(_) => Icon::Power,
         A::MapDrive => Icon::NetDrive,
+        A::ImportWinScp => Icon::KfDownload,
+        A::MoveToRemoteFolder(_) => Icon::Folder,
         A::ToggleSearchNetwork(_) => Icon::Search,
         A::RequireSecure(_) => Icon::Globe,
         A::ForgetShare(_)
@@ -144,6 +146,8 @@ fn access_name(label: &str, action: &SidebarAction) -> Option<&'static str> {
         A::WindowClose => "win_close",
         A::OpenSettings => "settings",
         A::MapDrive
+        | A::ImportWinScp
+        | A::MoveToRemoteFolder(_)
         | A::RemoveRecent(_)
         | A::SetSidebarPeek(_)
         | A::ToggleFollow(_)
@@ -208,7 +212,9 @@ const fn menu_group(action: &SidebarAction) -> u8 {
         | A::ToggleSearchNetwork(_)
         | A::ForgetShare(_)
         | A::ForgetRemote(_)
+        | A::MoveToRemoteFolder(_)
         | A::RequireSecure(_)
+        | A::ImportWinScp
         | A::MapDrive => 2,
         A::OpenTerminal(_) | A::OpenInExplorer(_) | A::CopyPath(_) | A::Properties(..) => 3,
         A::TogglePinTab(_) | A::RenameTab(_) | A::DuplicateTab(_) => 4,
@@ -329,8 +335,10 @@ impl Workspace {
         let places = &view.places;
         let settings = &store.read(cx).settings;
         let favorite = matches!(at, MenuFor::Favorite | MenuFor::HomeFavorite);
-        // The place itself (a drive, a network place, a favorite), not a folder in its tree.
-        let top = !matches!(at, MenuFor::Tree { depth } if depth > 0);
+        // The place itself (a drive, a network place, a favorite), not a folder in its tree. A
+        // saved remote location is always the place itself, even under a Network folder.
+        let saved_remote = settings.remote_places.iter().any(|p| p.url == path);
+        let top = saved_remote || !matches!(at, MenuFor::Tree { depth } if depth > 0);
         let mut items = vec![row(
             t!("sidebar.open_in_new_tab"),
             SidebarAction::OpenInNewTab(place.clone()),
@@ -424,6 +432,10 @@ impl Workspace {
                 ));
             }
             if settings.remote_places.iter().any(|p| p.url == path) {
+                items.push(row(
+                    t!("sidebar.move_to_folder"),
+                    SidebarAction::MoveToRemoteFolder(place.clone()),
+                ));
                 // Only offered once plain http was allowed for it, so the choice stays visible
                 // and can be taken back (#252).
                 if crate::remote_shell::insecure_http_allowed(&self.services.remotes, path) {

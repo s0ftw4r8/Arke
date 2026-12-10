@@ -127,6 +127,83 @@ sidebar.add_location:
   ru: "Добавить сетевое расположение…"
   fr: "Ajouter un emplacement réseau…"
   ko: "네트워크 위치 추가…"
+sidebar.import_winscp:
+  en: Import from WinSCP…
+  zh-TW: 從 WinSCP 匯入…
+  zh-CN: 从 WinSCP 导入…
+  de: Aus WinSCP importieren…
+  es: Importar desde WinSCP…
+  pt-BR: Importar do WinSCP…
+  ja: WinSCP からインポート…
+  ru: "Импорт из WinSCP…"
+  fr: "Importer depuis WinSCP…"
+  ko: "WinSCP에서 가져오기…"
+sidebar.import_winscp_title:
+  en: Import WinSCP sites
+  zh-TW: 匯入 WinSCP 網站
+  zh-CN: 导入 WinSCP 站点
+  de: WinSCP-Sites importieren
+  es: Importar sitios de WinSCP
+  pt-BR: Importar sites do WinSCP
+  ja: WinSCP サイトをインポート
+  ru: "Импорт сайтов WinSCP"
+  fr: "Importer des sites WinSCP"
+  ko: "WinSCP 사이트 가져오기"
+sidebar.import_winscp_filter:
+  en: WinSCP settings (*.ini)
+  zh-TW: WinSCP 設定 (*.ini)
+  zh-CN: WinSCP 设置 (*.ini)
+  de: WinSCP-Einstellungen (*.ini)
+  es: Configuración de WinSCP (*.ini)
+  pt-BR: Configurações do WinSCP (*.ini)
+  ja: WinSCP 設定 (*.ini)
+  ru: "Настройки WinSCP (*.ini)"
+  fr: "Paramètres WinSCP (*.ini)"
+  ko: "WinSCP 설정 (*.ini)"
+sidebar.import_winscp_done:
+  en: Imported %{count} locations from WinSCP
+  zh-TW: 已從 WinSCP 匯入 %{count} 個位置
+  zh-CN: 已从 WinSCP 导入 %{count} 个位置
+  de: "%{count} Orte aus WinSCP importiert"
+  es: Se importaron %{count} ubicaciones de WinSCP
+  pt-BR: "%{count} locais importados do WinSCP"
+  ja: WinSCP から %{count} 個の場所をインポートしました
+  ru: "Импортировано подключений из WinSCP: %{count}"
+  fr: "%{count} emplacements importés depuis WinSCP"
+  ko: "WinSCP에서 위치 %{count}개를 가져왔습니다"
+sidebar.import_winscp_none:
+  en: No new locations in the WinSCP file
+  zh-TW: WinSCP 檔案中沒有新的位置
+  zh-CN: WinSCP 文件中没有新的位置
+  de: Keine neuen Orte in der WinSCP-Datei
+  es: No hay ubicaciones nuevas en el archivo de WinSCP
+  pt-BR: Nenhum local novo no arquivo do WinSCP
+  ja: WinSCP ファイルに新しい場所はありません
+  ru: "В файле WinSCP нет новых подключений"
+  fr: "Aucun nouvel emplacement dans le fichier WinSCP"
+  ko: "WinSCP 파일에 새 위치가 없습니다"
+sidebar.move_to_folder:
+  en: Move to folder…
+  zh-TW: 移到資料夾…
+  zh-CN: 移到文件夹…
+  de: In Ordner verschieben…
+  es: Mover a la carpeta…
+  pt-BR: Mover para pasta…
+  ja: フォルダーへ移動…
+  ru: "Переместить в папку…"
+  fr: "Déplacer vers un dossier…"
+  ko: "폴더로 이동…"
+sidebar.folder_placeholder:
+  en: Folder, e.g. Work/Europe
+  zh-TW: 資料夾，例如 Work/Europe
+  zh-CN: 文件夹，例如 Work/Europe
+  de: Ordner, z. B. Arbeit/Europa
+  es: Carpeta, p. ej. Trabajo/Europa
+  pt-BR: Pasta, ex. Trabalho/Europa
+  ja: "フォルダー（例: Work/Europe）"
+  ru: "Папка, например Работа/Европа"
+  fr: "Dossier, par ex. Travail/Europe"
+  ko: "폴더, 예: Work/Europe"
 # ─── Ctrl+T
 palette.placeholder:
   en: Type a folder or path, or > for commands
