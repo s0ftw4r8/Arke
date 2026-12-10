@@ -291,7 +291,7 @@ dependencies = [
 
 [[package]]
 name = "arke-app"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "accesskit",
  "arke-core",
@@ -333,7 +333,7 @@ dependencies = [
 
 [[package]]
 name = "arke-core"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "aho-corasick",
  "arke-formats",
@@ -367,7 +367,7 @@ dependencies = [
 
 [[package]]
 name = "arke-formats"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "jiff",
  "log",
@@ -379,7 +379,7 @@ dependencies = [
 
 [[package]]
 name = "arke-indexd"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "arke-core",
  "env_logger",
@@ -393,11 +393,11 @@ dependencies = [
 
 [[package]]
 name = "arke-notes"
-version = "0.12.2"
+version = "0.13.0"
 
 [[package]]
 name = "arke-platform"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "arke-core",
  "arke-remote",
@@ -417,7 +417,7 @@ dependencies = [
 
 [[package]]
 name = "arke-remote"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "arke-core",
  "base64",
@@ -442,7 +442,7 @@ dependencies = [
 
 [[package]]
 name = "arke-ui"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "arke-core",
  "gpui-pre",
@@ -2522,14 +2522,14 @@ dependencies = [
 
 [[package]]
 name = "genfiles"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "image",
 ]
 
 [[package]]
 name = "genicon"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "ico",
  "resvg 0.49.0",
@@ -8573,7 +8573,7 @@ checksum = "ec7a2a501ed189703dba8b08142f057e887dfc4b2cc4db2d343ac6376ba3e0b9"
 
 [[package]]
 name = "xtask"
-version = "0.12.2"
+version = "0.13.0"
 dependencies = [
  "anyhow",
  "arke-notes",
