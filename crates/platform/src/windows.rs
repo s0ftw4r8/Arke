@@ -38,6 +38,7 @@ pub mod picker;
 pub(crate) mod power;
 pub mod process;
 pub mod program_drop;
+pub mod pty;
 pub(crate) mod purge;
 pub mod quick_access;
 pub mod recycle;
@@ -53,6 +54,7 @@ pub mod tray;
 pub mod video;
 pub mod viewsite;
 pub mod virtual_drop;
+pub mod window_icon;
 
 use std::os::windows::ffi::OsStrExt;
 use std::path::{Path, PathBuf};

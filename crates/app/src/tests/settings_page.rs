@@ -775,3 +775,36 @@ fn the_drag_default_dropdown_shows_and_changes_the_setting(cx: &mut TestAppConte
         "Enter closes the list"
     );
 }
+
+/// A date format typed in Settings replaces the short/full choice for the columns.
+#[gpui::test]
+fn a_custom_date_format_applies(cx: &mut TestAppContext) {
+    use gpui::Focusable;
+    let fs = FakeFs::new();
+    fs.insert_dir(r"C:\o", vec![file("a.txt", 1)]);
+    let (ws, cx) = setup_workspace_with(cx, fs, Arc::new(FakeShell::default()), r"C:\o");
+    let view = ws.update(cx, |ws, _| ws.active_view().clone());
+    wait_until(cx, &view, "load", loaded(r"C:\o"));
+    cx.dispatch_action(crate::workspace::OpenSettings);
+    cx.run_until_parked();
+    settings_category(cx, &t!("settings.page_browsing"));
+    let input = read_settings(&ws, cx, |panel, _| panel.date_input_for_test())
+        .expect("the Settings page should have the date format box");
+    cx.update(|window, cx| {
+        let handle = input.focus_handle(cx);
+        window.focus(&handle, cx);
+    });
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input("dd.MM.yyyy HH:mm");
+    cx.run_until_parked();
+    assert_eq!(settings(cx).date_format, "dd.MM.yyyy HH:mm");
+    assert_eq!(
+        crate::prefs::date_format().as_deref(),
+        Some("dd.MM.yyyy HH:mm")
+    );
+    // An empty box (a space is trimmed) puts the short/full choice back in charge.
+    cx.simulate_keystrokes("ctrl-a");
+    cx.simulate_input(" ");
+    cx.run_until_parked();
+    assert_eq!(crate::prefs::date_format(), None);
+}

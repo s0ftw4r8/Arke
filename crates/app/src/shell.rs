@@ -811,6 +811,11 @@ pub(crate) trait Shell: Send + Sync + 'static {
     fn format_time_short(&self, time: SystemTime) -> String {
         self.format_time(time)
     }
+    /// Local time for `pattern`, the user's own custom format (`date_format.rs`). Pure.
+    fn format_time_pattern(&self, time: SystemTime, pattern: &str) -> String {
+        let _ = pattern;
+        self.format_time(time)
+    }
 
     /// Runs a file operation and returns when it finishes or is cancelled. Background thread: it shows system
     /// dialogs, loads shell extensions and may hit the network. `owner` is the dialog parent HWND.

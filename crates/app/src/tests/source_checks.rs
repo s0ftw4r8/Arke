@@ -684,6 +684,26 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ("brand.rs LARGE", "the logo, decoded once; never changes"),
     ("brand.rs SMALL", "the logo, decoded once; never changes"),
     (
+        "app_icon.rs CHOSEN",
+        "the icons in use; the windows are refreshed when it changes (WINDOW_REFRESHES)",
+    ),
+    (
+        "app_icon.rs LOADED",
+        "which choice the pictures were made for; never drawn",
+    ),
+    (
+        "app_icon.rs PRESET_THUMBS",
+        "the built-in marks' pictures, made once; never changed after",
+    ),
+    (
+        "app_icon.rs CUSTOM_THUMBS",
+        "the user's own pictures, for the gallery; the windows are refreshed when they change",
+    ),
+    (
+        "app_icon.rs GENERATION",
+        "which picture a read was for; never drawn",
+    ),
+    (
         "caption.rs CLOSE_EDGE_HOVERED",
         "drawn by Close; a change refreshes the window (`caption.rs`)",
     ),
@@ -872,6 +892,10 @@ const SHARED_STATE: &[(&str, &str)] = &[
     ),
     (
         "prefs.rs FULL_DATES",
+        "display preference: set only in prefs::apply, which bumps prefs::Revision",
+    ),
+    (
+        "prefs.rs DATE_FORMAT",
         "display preference: set only in prefs::apply, which bumps prefs::Revision",
     ),
     (
@@ -1658,6 +1682,10 @@ const TEST_HOOKS: &[(&str, &str)] = &[
         REACHES,
     ),
     (
+        "app/workspace/settings_panel.rs date_input_for_test",
+        REACHES,
+    ),
+    (
         "app/workspace/settings_panel.rs dropdown_cursor_for_test",
         DRAWN,
     ),
@@ -1789,6 +1817,12 @@ const WINDOW_REFRESHES: &[(&str, usize, &str)] = &[
         "workspace/pindrop.rs",
         1,
         "the pin zone's folder check during a drag (PinDrop, listed in NOT_DRAWN)",
+    ),
+    (
+        "app_icon.rs",
+        1,
+        "the app icon the user chose changed: every window draws it in its own frame and on \
+         the taskbar, not from a store the views follow",
     ),
 ];
 

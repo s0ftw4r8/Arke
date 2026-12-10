@@ -143,6 +143,18 @@ pub(crate) static COMMANDS: &[Command] = &[
         crate::workspace::OpenTerminal
     ),
     command!(
+        "toggle_terminal",
+        WORKSPACE,
+        ["ctrl-`"],
+        crate::workspace::ToggleTerminal
+    ),
+    command!(
+        "new_terminal_tab",
+        WORKSPACE,
+        ["ctrl-shift-`"],
+        crate::workspace::NewTerminalTab
+    ),
+    command!(
         "new_window",
         WORKSPACE,
         ["ctrl-n"],

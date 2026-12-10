@@ -1037,7 +1037,11 @@ impl Explorer {
     ) -> Option<String> {
         let (first, last) = range?;
         let shell = &self.services.shell;
-        let (a, b) = (shell.format_time(first), shell.format_time(last));
+        let pattern = crate::prefs::date_format();
+        let (a, b) = (
+            crate::date_format::time_text(shell.as_ref(), first, true, pattern.as_deref()),
+            crate::date_format::time_text(shell.as_ref(), last, true, pattern.as_deref()),
+        );
         Some(if a == b {
             a
         } else {

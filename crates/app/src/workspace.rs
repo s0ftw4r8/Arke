@@ -60,6 +60,7 @@ mod tabghost;
 mod tabmove;
 mod tabs;
 mod tabstrip;
+mod terminal;
 mod title_bar;
 mod tooltips;
 // The uninstaller is Windows-only (`crate::uninstall`).
@@ -122,7 +123,12 @@ actions!(
         /// The welcome page (`workspace/welcome.rs`), again, in a tab of its own.
         OpenSetupGuide,
         /// Shows Home in this tab (#878; no key by default, as in File Explorer).
-        GoHome
+        GoHome,
+        /// Shows or hides the terminal at the bottom of the window (Ctrl+`), starting one when
+        /// there is none.
+        ToggleTerminal,
+        /// Another terminal tab in the dock, in the active tab's folder.
+        NewTerminalTab
     ]
 );
 
@@ -151,6 +157,8 @@ pub(crate) fn bind_keys(cx: &mut App) {
         KeyBinding::new("ctrl-shift-s", ToggleSyncBrowsing, ctx),
         KeyBinding::new("ctrl-shift-d", CompareFolders, ctx),
         KeyBinding::new("ctrl-b", ToggleSidebar, ctx),
+        KeyBinding::new("ctrl-`", ToggleTerminal, ctx),
+        KeyBinding::new("ctrl-shift-`", NewTerminalTab, ctx),
         KeyBinding::new("f6", sidebar_keys::FocusNextRegion, ctx),
         KeyBinding::new("shift-f6", sidebar_keys::FocusPrevRegion, ctx),
     ]);
@@ -336,6 +344,8 @@ pub(crate) struct Dividers {
     pub(crate) sidebar: bool,
     /// Dragging the divider between the panes.
     panes: bool,
+    /// Dragging the line above the terminal.
+    terminal: bool,
 }
 
 /// The Ctrl+T palette over the window: the one open (and the window's subscription to it), and
@@ -418,6 +428,11 @@ pub(crate) struct Workspace {
     /// The pages open in this window's tabs: Home, Settings, Recycle Bin, What's new
     /// (`pages.rs` keeps them).
     pages: pages::Pages,
+    /// The terminal panel at the bottom of the window and its tabs (`terminal/` keeps them).
+    pub(crate) terminal: crate::terminal::Dock,
+    /// While the terminal is dragged taller or shorter: the live height, at 100% scale; 0 when
+    /// not dragging.
+    terminal_drag_height: f32,
     /// What this window does once settings load.
     startup: Startup,
     /// Where the title row above the panes was laid out (the active pane draws it).
@@ -650,6 +665,8 @@ impl Workspace {
             dialogs: dialogs::Dialogs::default(),
             saved: saved::Saved::new(),
             pages: pages::Pages::default(),
+            terminal: crate::terminal::Dock::default(),
+            terminal_drag_height: 0.,
             startup: if start_default {
                 Startup::Default
             } else {

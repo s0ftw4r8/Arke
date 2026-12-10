@@ -857,8 +857,8 @@ pub(super) struct DateTexts {
     /// ("Today 07:49") changes when the local day does, and local midnight always falls on a
     /// minute boundary (time zone offsets are whole minutes), so it can't change within one.
     made: Option<(u64, String)>,
-    /// By time, and whether it is the full form.
-    texts: HashMap<(SystemTime, bool), SharedString>,
+    /// By time, whether it is the full form, and the user's pattern.
+    texts: HashMap<(SystemTime, bool, Option<Arc<str>>), SharedString>,
 }
 
 impl DateTexts {
@@ -884,18 +884,20 @@ impl DateTexts {
             self.texts.clear();
             self.made = Some((minute, rust_i18n::locale().to_string()));
         }
-        if let Some(text) = self.texts.get(&(time, full)) {
+        if let Some(text) = self.texts.get(&(time, full, crate::prefs::date_format())) {
             return text.clone();
         }
         if self.texts.len() >= Self::MAX {
             self.texts.clear();
         }
-        let text = SharedString::from(if full {
-            shell.format_time(time)
-        } else {
-            shell.format_time_short(time)
-        });
-        self.texts.insert((time, full), text.clone());
+        let pattern = crate::prefs::date_format();
+        let text = SharedString::from(crate::date_format::time_text(
+            shell,
+            time,
+            full,
+            pattern.as_deref(),
+        ));
+        self.texts.insert((time, full, pattern), text.clone());
         text
     }
 }

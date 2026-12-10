@@ -147,6 +147,138 @@ settings.accent_desc:
   ru: "Выделение, фокус и кнопки"
   fr: "Sélection, focus et boutons"
   ko: "선택, 포커스, 단추"
+settings.app_icon:
+  en: App icon
+  zh-TW: 應用程式圖示
+  zh-CN: 应用图标
+  de: App-Symbol
+  es: Icono de la aplicación
+  pt-BR: Ícone do aplicativo
+  ja: アプリのアイコン
+  ru: "Иконка приложения"
+  fr: "Icône de l'application"
+  ko: "앱 아이콘"
+settings.app_icon_desc:
+  en: "The mark in Arke's windows and sidebar. The exe's own icon in File Explorer stays the same."
+  zh-TW: "Arke 視窗與側邊欄中的圖示。檔案總管中 exe 本身的圖示不會改變。"
+  zh-CN: "Arke 窗口和侧边栏中的图标。资源管理器中 exe 本身的图标不会改变。"
+  de: "Das Symbol in Arkes Fenstern und der Seitenleiste. Das Symbol der exe im Explorer bleibt gleich."
+  es: "El icono de las ventanas de Arke y de la barra lateral. El icono del exe en el Explorador no cambia."
+  pt-BR: "O ícone nas janelas do Arke e na barra lateral. O ícone do exe no Explorador não muda."
+  ja: "Arke のウィンドウとサイドバーのアイコンです。エクスプローラーに表示される exe 自体のアイコンは変わりません。"
+  ru: "Значок в окнах Arke и на боковой панели. Иконка самого exe в Проводнике не меняется."
+  fr: "L'icône des fenêtres d'Arke et de la barre latérale. L'icône de l'exe dans l'Explorateur ne change pas."
+  ko: "Arke 창과 사이드바의 아이콘입니다. 탐색기에 표시되는 exe 자체의 아이콘은 바뀌지 않습니다."
+settings.app_icon_hint:
+  en: "The picture is used at once; the file stays where it is."
+  zh-TW: "圖片會立即使用；檔案留在原處。"
+  zh-CN: "图片立即生效；文件仍留在原处。"
+  de: "Das Bild wird sofort verwendet; die Datei bleibt, wo sie ist."
+  es: "La imagen se usa al instante; el archivo se queda donde está."
+  pt-BR: "A imagem é usada na hora; o arquivo fica onde está."
+  ja: "画像はすぐに使われ、ファイルはその場所に残ります。"
+  ru: "Картинка применяется сразу; файл остаётся на своём месте."
+  fr: "L'image est utilisée aussitôt ; le fichier reste où il est."
+  ko: "그림은 바로 적용되며 파일은 원래 위치에 남습니다."
+settings.app_icon_add:
+  en: "Add icon…"
+  zh-TW: "新增圖示…"
+  zh-CN: "添加图标…"
+  de: "Symbol hinzufügen…"
+  es: "Añadir icono…"
+  pt-BR: "Adicionar ícone…"
+  ja: "アイコンを追加…"
+  ru: "Добавить иконку…"
+  fr: "Ajouter une icône…"
+  ko: "아이콘 추가…"
+settings.app_icon_remove:
+  en: Remove
+  zh-TW: 移除
+  zh-CN: 移除
+  de: Entfernen
+  es: Quitar
+  pt-BR: Remover
+  ja: 削除
+  ru: "Удалить"
+  fr: "Retirer"
+  ko: "제거"
+settings.app_icon_custom:
+  en: Your picture
+  zh-TW: 你的圖片
+  zh-CN: 你的图片
+  de: Eigenes Bild
+  es: Tu imagen
+  pt-BR: Sua imagem
+  ja: 自分の画像
+  ru: "Своя картинка"
+  fr: "Votre image"
+  ko: "내 그림"
+settings.app_icon_pick_title:
+  en: Choose an app icon
+  zh-TW: 選擇應用程式圖示
+  zh-CN: 选择应用图标
+  de: App-Symbol wählen
+  es: Elegir un icono de la aplicación
+  pt-BR: Escolher um ícone do aplicativo
+  ja: アプリのアイコンを選択
+  ru: "Выберите иконку приложения"
+  fr: "Choisir une icône d'application"
+  ko: "앱 아이콘 선택"
+settings.app_icon_arke:
+  en: Arke
+  zh-TW: Arke
+  zh-CN: Arke
+  de: Arke
+  es: Arke
+  pt-BR: Arke
+  ja: Arke
+  ru: "Arke"
+  fr: "Arke"
+  ko: "Arke"
+settings.app_icon_ocean:
+  en: Ocean
+  zh-TW: 海洋
+  zh-CN: 海洋
+  de: Ozean
+  es: Océano
+  pt-BR: Oceano
+  ja: オーシャン
+  ru: "Океан"
+  fr: "Océan"
+  ko: "오션"
+settings.app_icon_forest:
+  en: Forest
+  zh-TW: 森林
+  zh-CN: 森林
+  de: Wald
+  es: Bosque
+  pt-BR: Floresta
+  ja: フォレスト
+  ru: "Лес"
+  fr: "Forêt"
+  ko: "포리스트"
+settings.app_icon_grape:
+  en: Grape
+  zh-TW: 葡萄
+  zh-CN: 葡萄
+  de: Traube
+  es: Uva
+  pt-BR: Uva
+  ja: グレープ
+  ru: "Виноград"
+  fr: "Raisin"
+  ko: "그레이프"
+settings.app_icon_graphite:
+  en: Graphite
+  zh-TW: 石墨
+  zh-CN: 石墨
+  de: Graphit
+  es: Grafito
+  pt-BR: Grafite
+  ja: グラファイト
+  ru: "Графит"
+  fr: "Graphite"
+  ko: "그래파이트"
 settings.accent_windows:
   en: Windows
   zh-TW: "跟隨 Windows"
@@ -587,6 +719,17 @@ settings.filter_images:
   ru: "Изображения"
   fr: "Images"
   ko: "이미지"
+settings.filter_icons:
+  en: Pictures and icons
+  zh-TW: 圖片與圖示
+  zh-CN: 图片和图标
+  de: Bilder und Symbole
+  es: Imágenes e iconos
+  pt-BR: Imagens e ícones
+  ja: 画像とアイコン
+  ru: "Изображения и значки"
+  fr: "Images et icônes"
+  ko: "그림 및 아이콘"
 settings.background_unreadable:
   en: "Can't read this image"
   zh-TW: 無法讀取這張圖片
@@ -2226,6 +2369,61 @@ settings.dates_full:
   ru: "Полный (11.11.2026 07:49)"
   fr: "Complet (11/11/2026 07:49)"
   ko: "전체 (2026/11/11 07:49)"
+settings.date_format:
+  en: "Custom date format"
+  zh-TW: "自訂日期格式"
+  zh-CN: "自定义日期格式"
+  de: "Eigenes Datumsformat"
+  es: "Formato de fecha personalizado"
+  pt-BR: "Formato de data personalizado"
+  ja: "カスタム日付形式"
+  ru: "Свой формат даты"
+  fr: "Format de date personnalisé"
+  ko: "사용자 지정 날짜 형식"
+settings.date_format_placeholder:
+  en: "dd.MM.yyyy HH:mm"
+  zh-TW: "dd.MM.yyyy HH:mm"
+  zh-CN: "dd.MM.yyyy HH:mm"
+  de: "dd.MM.yyyy HH:mm"
+  es: "dd.MM.yyyy HH:mm"
+  pt-BR: "dd.MM.yyyy HH:mm"
+  ja: "dd.MM.yyyy HH:mm"
+  ru: "dd.MM.yyyy HH:mm"
+  fr: "dd.MM.yyyy HH:mm"
+  ko: "dd.MM.yyyy HH:mm"
+settings.date_format_desc:
+  en: "Overrides the choice above. Tokens: yyyy, MM, dd, HH, mm, ss, tt; other characters are written as they are."
+  zh-TW: "取代上方的選擇。代碼：yyyy、MM、dd、HH、mm、ss、tt；其他字元原樣輸出。"
+  zh-CN: "取代上方的选择。代码：yyyy、MM、dd、HH、mm、ss、tt；其他字符原样输出。"
+  de: "Ersetzt die Auswahl oben. Kürzel: yyyy, MM, dd, HH, mm, ss, tt; andere Zeichen bleiben, wie sie sind."
+  es: "Reemplaza la opción de arriba. Marcadores: yyyy, MM, dd, HH, mm, ss, tt; los demás caracteres se escriben tal cual."
+  pt-BR: "Substitui a opção acima. Marcadores: yyyy, MM, dd, HH, mm, ss, tt; os outros caracteres ficam como estão."
+  ja: "上の選択を上書きします。書式：yyyy、MM、dd、HH、mm、ss、tt。それ以外の文字はそのまま表示されます。"
+  ru: "Заменяет выбор выше. Токены: yyyy, MM, dd, HH, mm, ss, tt; остальные символы выводятся как есть."
+  fr: "Remplace le choix ci-dessus. Jetons : yyyy, MM, dd, HH, mm, ss, tt ; les autres caractères sont repris tels quels."
+  ko: "위 선택을 대체합니다. 토큰: yyyy, MM, dd, HH, mm, ss, tt. 다른 문자는 그대로 표시됩니다."
+settings.date_format_none:
+  en: "Using the choice above"
+  zh-TW: "使用上方的選擇"
+  zh-CN: "使用上方的选择"
+  de: "Die Auswahl oben wird verwendet"
+  es: "Se usa la opción de arriba"
+  pt-BR: "Usando a opção acima"
+  ja: "上の選択を使用"
+  ru: "Используется выбор выше"
+  fr: "Le choix ci-dessus est utilisé"
+  ko: "위 선택 사용"
+settings.date_format_example:
+  en: "Example: %{example}"
+  zh-TW: "範例：%{example}"
+  zh-CN: "示例：%{example}"
+  de: "Beispiel: %{example}"
+  es: "Ejemplo: %{example}"
+  pt-BR: "Exemplo: %{example}"
+  ja: "例：%{example}"
+  ru: "Пример: %{example}"
+  fr: "Exemple : %{example}"
+  ko: "예: %{example}"
 settings.size_units:
   en: "File size units"
   zh-TW: "檔案大小單位"

@@ -41,6 +41,9 @@ image.workspace = true
 parking_lot.workspace = true
 percent-encoding.workspace = true
 thiserror.workspace = true
+# The terminal's parser and grid.
+vte.workspace = true
+unicode-width.workspace = true
 # The interface texts (`texts.rs`): unpacked, and looked up as rust-i18n does, which brings it
 flate2.workspace = true
 foldhash = "0.2"

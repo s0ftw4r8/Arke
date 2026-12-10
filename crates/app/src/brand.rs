@@ -18,6 +18,17 @@ fn png(bytes: &'static [u8]) -> Arc<Image> {
     Arc::new(Image::from_bytes(ImageFormat::Png, bytes.to_vec()))
 }
 
+/// The small mark: the app icon the user picked (`app_icon.rs`), or Arke's own before the
+/// pictures are made.
+fn small_mark() -> Arc<Image> {
+    crate::app_icon::marks().map_or_else(|| Arc::clone(&SMALL), |(small, _)| small)
+}
+
+/// The large mark, for the About page.
+fn large_mark() -> Arc<Image> {
+    crate::app_icon::marks().map_or_else(|| Arc::clone(&LARGE), |(_, large)| large)
+}
+
 /// Sidebar mark: 16 px, centered on the sidebar's icon column (the Home row and the tree icons
 /// below it), with a little more room before the back button than between the nav buttons.
 pub(crate) fn sidebar_mark() -> impl IntoElement {
@@ -25,12 +36,12 @@ pub(crate) fn sidebar_mark() -> impl IntoElement {
         .flex_none()
         .ml(theme::s_4())
         .mr(theme::s_8())
-        .child(img(SMALL.clone()).size(theme::icon()))
+        .child(img(small_mark()).size(theme::icon()))
 }
 
 /// About page mark, shown next to the app name and version.
 pub(crate) fn about_mark() -> AnyElement {
-    img(LARGE.clone())
+    img(large_mark())
         .size(crate::theme::scaled_px(56.))
         .flex_none()
         .into_any_element()

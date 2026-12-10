@@ -154,8 +154,8 @@ pub(crate) struct SettingsPanel {
     pub(super) focus: FocusHandle,
     /// The categories, one tab stop: Up and Down pick the category (#322).
     nav_focus: FocusHandle,
-    /// The theme tiles and the accent swatches, one tab stop each (#322).
-    radios: [FocusHandle; 2],
+    /// The theme tiles, the accent swatches and the app icon's tiles, one tab stop each (#322).
+    radios: [FocusHandle; 3],
     scroll: ScrollHandle,
     scrollbar_drag: ScrollbarDrag,
     /// The report text box in About › Report a problem, which scrolls inside the page.
@@ -167,6 +167,8 @@ pub(crate) struct SettingsPanel {
     expanded: HashSet<&'static str>,
     /// Background image path input.
     image_input: Entity<TextInput>,
+    /// The date columns' own format (`date_format.rs`).
+    date_input: Entity<TextInput>,
     /// Installed fonts, listed in the background when the page opens.
     fonts: Rc<Vec<SharedString>>,
     /// Selected category index.
@@ -254,6 +256,7 @@ pub(super) enum Browse {
     BackgroundImage,
     OpenWithProgram,
     ImportSettings,
+    AppIcon,
 }
 
 impl Browse {
@@ -280,6 +283,21 @@ impl Browse {
                 t!("backup.filter"),
                 "*.json",
                 downloads,
+            ),
+            Self::AppIcon => (
+                t!("settings.app_icon_pick_title"),
+                t!("settings.filter_icons"),
+                "*.png;*.ico;*.jpg;*.jpeg;*.bmp;*.gif;*.webp;*.tif;*.tiff",
+                s.app_icon_custom
+                    .as_deref()
+                    .and_then(std::path::Path::parent)
+                    .map(PathBuf::from)
+                    .or_else(|| {
+                        s.app_icon_gallery
+                            .last()
+                            .and_then(|p| p.parent())
+                            .map(PathBuf::from)
+                    }),
             ),
         };
         crate::shell::PickRequest {
@@ -510,6 +528,12 @@ impl Workspace {
             }),
             // Imported even if the page closed meanwhile; only its note then goes nowhere.
             Browse::ImportSettings => backup::import_settings(path, self.settings_view(), cx),
+            Browse::AppIcon => set(cx, |s| {
+                if !s.app_icon_gallery.contains(&path) {
+                    s.app_icon_gallery.push(path.clone());
+                }
+                s.app_icon_custom = Some(path);
+            }),
         }
         cx.notify();
     }
@@ -662,6 +686,19 @@ impl SettingsPanel {
             input
         });
         subscriptions.push(cx.subscribe_in(&route_input, window, Self::on_route_input));
+        let date_input = cx.new(|cx| {
+            let mut input =
+                TextInput::new(t!("settings.date_format_placeholder").to_string(), cx).key_stop();
+            input.set_text(settings.date_format.clone(), cx);
+            input
+        });
+        subscriptions.push(cx.subscribe_in(
+            &date_input,
+            window,
+            |this, input, event, window, cx| {
+                this.on_command_input(input, event, |s| &mut s.date_format, window, cx);
+            },
+        ));
         let copy_input = cx.new(|cx| {
             let mut input = TextInput::new(files::COPY_PLACEHOLDER.to_owned(), cx).key_stop();
             input.set_text(settings.external_copy.clone(), cx);
@@ -760,6 +797,7 @@ impl SettingsPanel {
                 HashSet::new()
             },
             image_input,
+            date_input,
             fonts: Rc::default(),
             category: 0,
             index_watch: None,
@@ -1372,6 +1410,10 @@ impl Render for SettingsPanel {
 impl SettingsPanel {
     pub(crate) fn accent_input_for_test(&self) -> Entity<TextInput> {
         self.accent_input.clone()
+    }
+
+    pub(crate) fn date_input_for_test(&self) -> Entity<TextInput> {
+        self.date_input.clone()
     }
 
     /// Vertical scroll offsets of the page and of the report text box.

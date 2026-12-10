@@ -877,7 +877,10 @@ impl HomePage {
             Ago::Hours(n) => tn!("home.hours_ago", n).into_owned(),
             Ago::Yesterday => t!("home.yesterday").into_owned(),
             Ago::Days(n) => tn!("home.days_ago", n).into_owned(),
-            Ago::Date => self.shell.format_time_short(used),
+            Ago::Date => {
+                let pattern = crate::prefs::date_format();
+                crate::date_format::time_text(self.shell.as_ref(), used, false, pattern.as_deref())
+            }
         }
     }
 

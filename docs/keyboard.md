@@ -32,6 +32,18 @@ Arke's default shortcuts do not use Insert or Caps Lock, the modifier keys of NV
 | Ctrl+F | Go straight to the search box |
 | Esc | In the sidebar, the toolbar or the search panel: go back toward the file list |
 
+## Terminal
+
+| Keys | Action |
+| --- | --- |
+| `` Ctrl+` `` | Show or hide the terminal at the bottom of the window, starting one in the active folder when there is none |
+| `` Ctrl+Shift+` `` | A new terminal tab, in the active folder |
+| Ctrl+Shift+C | Copy the selected text |
+| Ctrl+Shift+V · Shift+Insert | Paste |
+| Ctrl+Shift+A | Select everything on the screen |
+| Shift+Page Up · Shift+Page Down | Scroll back · forward through the lines the shell has printed |
+| Ctrl+Shift+C, Ctrl+Shift+V and the other shortcuts above are Arke's; everything else, including Ctrl+C, goes to the shell |
+
 ## File list
 
 Moving and selecting:

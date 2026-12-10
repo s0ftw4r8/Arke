@@ -1259,7 +1259,10 @@ impl Explorer {
         let is_cursor = cursor == Some(ix) && !(is_selected && self.search_selected_count() <= 1);
         self.row_shell(ix, is_selected, is_cursor, focused, cx)
             .a11y_item(ix, is_selected, cursor == Some(ix), || {
-                let modified = entry.modified.map(|t| shell.format_time(t));
+                let modified = entry.modified.map(|t| {
+                    let pattern = crate::prefs::date_format();
+                    crate::date_format::time_text(shell.as_ref(), t, true, pattern.as_deref())
+                });
                 let content = hit
                     .snippet
                     .as_deref()

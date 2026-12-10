@@ -73,6 +73,7 @@ pub(crate) fn open(
             if let Some(hwnd) = crate::shell::window_ref(window) {
                 crate::platform::sys::label_app_window(hwnd);
             }
+            crate::app_icon::apply_to(window);
             cx.new(|cx| Properties::new(services, targets, window, cx))
         },
     );

@@ -19,7 +19,8 @@ use super::rows::{
     text_button,
 };
 use super::tiles::{
-    Held, THEME_TILE, mode_tiles, pick, radio_group, swatch, swatch_ring, swatch_size,
+    Held, OnPick, THEME_TILE, mode_tiles, pick, radio_group, radio_group_with, swatch, swatch_ring,
+    swatch_size, tile_with,
 };
 use super::{Browse, Page, SettingsEvent, SettingsPanel};
 use crate::a11y::A11yExt as _;
@@ -191,6 +192,200 @@ pub(super) fn background(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyEl
 
 pub(super) fn font(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement {
     font_card(p.s, &p.panel.fonts, p.ui)
+}
+
+/// The name of a built-in colorway, for Settings and the tips that name it.
+pub(super) fn app_icon_preset_label(preset: crate::app_icon::AppIconPreset) -> Cow<'static, str> {
+    use crate::app_icon::AppIconPreset;
+    match preset {
+        AppIconPreset::Arke => t!("settings.app_icon_arke"),
+        AppIconPreset::Ocean => t!("settings.app_icon_ocean"),
+        AppIconPreset::Forest => t!("settings.app_icon_forest"),
+        AppIconPreset::Grape => t!("settings.app_icon_grape"),
+        AppIconPreset::Graphite => t!("settings.app_icon_graphite"),
+    }
+}
+
+/// The app icon: the built-in colorways and the user's own pictures as tiles, then "Add icon…"
+/// and, for one of the user's, "Remove".
+#[expect(
+    clippy::too_many_lines,
+    reason = "the built-in tiles, the user's tiles, the chosen name and the two actions"
+)]
+pub(super) fn app_icon(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let focus = &p.panel.radios[2];
+    let held = held(focus, p.window);
+    let custom = p.s.app_icon_custom.is_some();
+    let mut picks: Vec<OnPick> = Vec::new();
+    let mut tiles = Vec::new();
+    let mut at = None;
+    for (ix, &preset) in crate::app_icon::PRESETS.iter().enumerate() {
+        let picked = !custom && p.s.app_icon == preset;
+        let preview = match crate::app_icon::preset_thumb(ix) {
+            Some(image) => gpui::img(image)
+                .size_full()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element(),
+            None => icon_placeholder(),
+        };
+        let on_pick: OnPick = Rc::new(move |cx| {
+            set(cx, |st| {
+                st.app_icon = preset;
+                st.app_icon_custom = None;
+            });
+        });
+        push_icon_tile(
+            &mut tiles,
+            &mut picks,
+            &mut at,
+            held,
+            ix,
+            ("app-icon", ix),
+            app_icon_preset_label(preset).into_owned(),
+            picked,
+            preview,
+            on_pick,
+        );
+    }
+    // The user's own pictures, in the order they were added.
+    let built_in = crate::app_icon::PRESETS.len();
+    for (n, path) in p.s.app_icon_gallery.iter().enumerate() {
+        let picked = p.s.app_icon_custom.as_ref() == Some(path);
+        let preview = crate::app_icon::custom_thumb(path).map_or_else(icon_placeholder, |image| {
+            gpui::img(image)
+                .size_full()
+                .object_fit(gpui::ObjectFit::Contain)
+                .into_any_element()
+        });
+        let label = path.file_name().map_or_else(
+            || t!("settings.app_icon_custom").into_owned(),
+            |n| n.to_string_lossy().into_owned(),
+        );
+        let chosen = path.clone();
+        let on_pick: OnPick = Rc::new(move |cx| {
+            let chosen = chosen.clone();
+            set(cx, move |st| st.app_icon_custom = Some(chosen));
+        });
+        push_icon_tile(
+            &mut tiles,
+            &mut picks,
+            &mut at,
+            held,
+            built_in + n,
+            ("app-icon-custom", n),
+            label,
+            picked,
+            preview,
+            on_pick,
+        );
+    }
+    let group = radio_group_with(
+        "app-icon-tiles",
+        t!("settings.app_icon"),
+        focus,
+        picks,
+        at,
+        tiles,
+    );
+    let chosen = match &p.s.app_icon_custom {
+        Some(path) => path.file_name().map_or_else(
+            || t!("settings.app_icon_custom"),
+            |n| Cow::Owned(n.to_string_lossy().into_owned()),
+        ),
+        None => app_icon_preset_label(p.s.app_icon),
+    };
+    let actions = div()
+        .flex()
+        .items_center()
+        .gap(theme::s_8())
+        .child(text_button(
+            "app-icon-add",
+            t!("settings.app_icon_add"),
+            cx.listener(|_, _: &ClickEvent, _, cx| {
+                cx.emit(SettingsEvent::Browse(Browse::AppIcon));
+            }),
+        ))
+        .when(p.s.app_icon_custom.is_some(), |d| {
+            d.child(text_button(
+                "app-icon-remove",
+                t!("settings.app_icon_remove"),
+                cx.listener(|_, _: &ClickEvent, _, cx| {
+                    set(cx, |st| {
+                        if let Some(path) = st.app_icon_custom.take() {
+                            st.app_icon_gallery.retain(|p| p != &path);
+                        }
+                    });
+                }),
+            ))
+        });
+    let caption = div()
+        .text_size(theme::fs_12())
+        .text_color(theme::text_subtle())
+        .child(t!("settings.app_icon_hint").into_owned());
+    row_over(
+        Icon::Image,
+        t!("settings.app_icon"),
+        Some(t!("settings.app_icon_desc")),
+        Some(chosen.into_owned()),
+        div()
+            .flex()
+            .flex_col()
+            .gap(theme::s_12())
+            .child(group)
+            .child(actions)
+            .child(caption)
+            .into_any_element(),
+    )
+}
+
+/// One tile of the app icon's group, added to `tiles`, its action to `picks`; `at` records the
+/// picked one's index for the arrow keys.
+#[expect(
+    clippy::too_many_arguments,
+    reason = "a tile's parts: where it goes, its id, its words, its state and its picture"
+)]
+fn push_icon_tile(
+    tiles: &mut Vec<AnyElement>,
+    picks: &mut Vec<OnPick>,
+    at: &mut Option<usize>,
+    held: Held,
+    ix: usize,
+    id: (&'static str, usize),
+    label: String,
+    picked: bool,
+    preview: AnyElement,
+    on_pick: OnPick,
+) {
+    if picked {
+        *at = Some(ix);
+    }
+    picks.push(Rc::clone(&on_pick));
+    tiles.push(tile_with(
+        id,
+        label,
+        picked,
+        (72., 72.),
+        preview,
+        (held.0 && picked, held.1 && picked),
+        on_pick,
+    ));
+}
+
+/// A tile's picture while it isn't read yet (a custom file being decoded, or one that couldn't be).
+fn icon_placeholder() -> AnyElement {
+    div()
+        .size_full()
+        .flex()
+        .items_center()
+        .justify_center()
+        .bg(theme::wash())
+        .child(
+            svg()
+                .path(Icon::Image.path())
+                .size(theme::s_20())
+                .text_color(theme::text_disabled()),
+        )
+        .into_any_element()
 }
 
 /// The interface's size; the list's density is a line under it (#230).

@@ -194,7 +194,12 @@ impl Properties {
             }
         }
         if let Some(row) = single {
-            let time = |t: Option<std::time::SystemTime>| t.map(|t| shell.format_time(t));
+            let pattern = crate::prefs::date_format();
+            let time = |t: Option<std::time::SystemTime>| {
+                t.map(|t| {
+                    crate::date_format::time_text(shell.as_ref(), t, true, pattern.as_deref())
+                })
+            };
             if let Some(photo) = loaded
                 .photo
                 .as_ref()

@@ -3,10 +3,10 @@
 
 use std::borrow::Cow;
 
-use gpui::{AnyElement, App, ClickEvent, Context, SharedString, div, prelude::*};
+use gpui::{AnyElement, App, ClickEvent, Context, Focusable as _, SharedString, div, prelude::*};
 use rust_i18n::t;
 
-use super::rows::{card, choice, set, sub_row, switch, text_button, wrapping_card};
+use super::rows::{card, choice, command_field, set, sub_row, switch, text_button, wrapping_card};
 use super::{Page, SettingsPanel};
 use crate::a11y::A11yExt as _;
 use crate::assets::Icon;
@@ -241,6 +241,39 @@ pub(super) fn dates(p: &Page<'_>, _: &mut Context<SettingsPanel>) -> AnyElement 
             |st, v| st.full_dates = v,
             p.ui,
         ),
+    )
+}
+
+/// The date columns' own pattern, with an example under the box. Empty keeps the choice above.
+pub(super) fn date_format(p: &Page<'_>, cx: &mut Context<SettingsPanel>) -> AnyElement {
+    let input = p.panel.date_input.clone();
+    let focused = input.focus_handle(cx).is_focused(p.window);
+    let example = if p.s.date_format.trim().is_empty() {
+        t!("settings.date_format_none").into_owned()
+    } else {
+        t!(
+            "settings.date_format_example",
+            example = crate::date_format::sample(&p.s.date_format)
+        )
+        .into_owned()
+    };
+    card(
+        Icon::Calendar,
+        t!("settings.date_format"),
+        Some(t!("settings.date_format_desc")),
+        div()
+            .flex()
+            .flex_col()
+            .items_end()
+            .gap(theme::s_2())
+            .child(command_field((&input, focused)))
+            .child(
+                div()
+                    .text_size(theme::fs_12())
+                    .text_color(theme::text_subtle())
+                    .child(gpui::SharedString::from(example)),
+            )
+            .into_any_element(),
     )
 }
 

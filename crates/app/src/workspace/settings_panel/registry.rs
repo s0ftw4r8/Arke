@@ -627,6 +627,27 @@ pub(super) static ROWS: &[Row] = &[
         },
     })),
     Row::new(
+        (P::Appearance, G::Colors, 70),
+        "app-icon",
+        "settings.app_icon",
+        appearance::app_icon,
+    )
+    .words(&["logo", "mark", "picture", "taskbar"])
+    .holds(Holds::Value(Value {
+        differs: |s, d| s.app_icon != d.app_icon || s.app_icon_custom != d.app_icon_custom,
+        copy: |to, from| {
+            to.app_icon = from.app_icon;
+            to.app_icon_custom.clone_from(&from.app_icon_custom);
+        },
+        words: |s| match &s.app_icon_custom {
+            Some(path) => path.file_name().map_or_else(
+                || t!("settings.app_icon_custom"),
+                |name| Cow::Owned(name.to_string_lossy().into_owned()),
+            ),
+            None => appearance::app_icon_preset_label(s.app_icon),
+        },
+    })),
+    Row::new(
         (P::Appearance, G::Type, 10),
         "font",
         "settings.font",
@@ -899,6 +920,20 @@ pub(super) static ROWS: &[Row] = &[
         &sorting::dates_options(),
         &s.full_dates
     ))),
+    Row::new(
+        (P::Browsing, G::Details, 25),
+        "date-format",
+        "settings.date_format",
+        sorting::date_format,
+    )
+    .words(&["date", "time", "pattern", "yyyy", "dd.MM.yyyy", "custom"])
+    .holds(plain!(date_format, |s| {
+        if s.date_format.trim().is_empty() {
+            t!("settings.date_format_none")
+        } else {
+            Cow::Owned(s.date_format.clone())
+        }
+    })),
     Row::new(
         (P::Browsing, G::Details, 30),
         "size-units",

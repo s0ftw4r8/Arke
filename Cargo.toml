@@ -86,6 +86,10 @@ log = "0.4"
 # Civil dates in Excel previews and WebDAV timestamps. `default-features = false` keeps the
 # time zone database out of the exe; 0.2 is the series env_logger already pulls in (one copy)
 jiff = { version = "0.2", default-features = false, features = ["std"] }
+# The built-in terminal: the ANSI/VT parser the output of a shell goes through (Alacritty's,
+# used as a library), and the display width of a character on the terminal's grid
+vte = "0.15"
+unicode-width = "0.2"
 # Percent-encoding of URLs and WebDAV paths; already in the build through url
 percent-encoding = "2"
 env_logger = "0.11"

@@ -56,6 +56,7 @@ use arke_ui::{
 
 mod api;
 mod api_host;
+mod app_icon;
 mod app_windows;
 mod archive_password;
 mod assets;
@@ -70,6 +71,7 @@ mod cli;
 mod cloud_places;
 mod commands;
 mod crashlog;
+mod date_format;
 mod explorer;
 mod external;
 mod finish_first;
@@ -118,6 +120,7 @@ mod shell;
 #[cfg(windows)]
 mod shell_host;
 mod spring;
+mod terminal;
 mod texts;
 #[cfg(windows)]
 mod thumb_host;

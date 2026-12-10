@@ -8,6 +8,7 @@
 //! (`redraw::Stores::PREFS`): they redraw in every window, also while a column is dragged in
 //! another.
 
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use gpui::{App, Global, Pixels, px};
@@ -17,6 +18,8 @@ use crate::settings::Settings;
 use crate::theme;
 
 static FULL_DATES: AtomicBool = AtomicBool::new(false);
+/// The user's own date format, when set (`date_format.rs`): it wins over [`FULL_DATES`].
+static DATE_FORMAT: RwLock<Option<Arc<str>>> = RwLock::new(None);
 static SHOW_MODIFIED: AtomicBool = AtomicBool::new(true);
 static SHOW_CREATED: AtomicBool = AtomicBool::new(false);
 static SHOW_TYPE: AtomicBool = AtomicBool::new(true);
@@ -218,9 +221,15 @@ impl Col {
     fn default_width(self) -> Pixels {
         match self {
             Self::Name => theme::col_name_max(),
-            // Full date-times are longer.
-            Self::Modified | Self::Created if full_dates() => px(180.),
-            Self::Modified | Self::Created => theme::col_modified(),
+            // Full date-times are longer, and the user's own format may be longer still.
+            Self::Modified | Self::Created => match date_format() {
+                Some(pattern) => {
+                    let sample = crate::date_format::sample(&pattern);
+                    px((sample.chars().count() as f32 * 7.2 + 18.).clamp(90., 260.))
+                }
+                None if full_dates() => px(180.),
+                None => theme::col_modified(),
+            },
             Self::Type => theme::col_type(),
             Self::Size => theme::col_size(),
             Self::Extension => theme::col_extension(),
@@ -489,6 +498,15 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
     }
     SINGLE_CLICK.store(settings.single_click, Ordering::Relaxed);
     POINT_TO_SELECT.store(settings.point_to_select, Ordering::Relaxed);
+    let format: Option<Arc<str>> = {
+        let text = settings.date_format.trim();
+        (!text.is_empty()).then(|| Arc::from(text))
+    };
+    let previous = DATE_FORMAT.read().clone();
+    if previous != format {
+        *DATE_FORMAT.write() = format;
+        changed = true;
+    }
     crate::platform::sys::set_fast_recycle(settings.fast_recycle);
     crate::platform::sys::set_fast_copy(settings.fast_copy);
     for col in Col::ALL {
@@ -538,6 +556,11 @@ pub(crate) fn apply(settings: &Settings, cx: &mut App) {
 /// Show full date-times for Modified (instead of short forms like "Today 07:49").
 pub(crate) fn full_dates() -> bool {
     FULL_DATES.load(Ordering::Relaxed)
+}
+
+/// The user's own date format, when set; empty patterns are `None` (the Details choice is used).
+pub(crate) fn date_format() -> Option<Arc<str>> {
+    DATE_FORMAT.read().clone()
 }
 
 pub(crate) fn show_modified() -> bool {

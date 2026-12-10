@@ -113,7 +113,7 @@ impl Render for Workspace {
                 gpui::Styled::cursor_col_resize,
             )
             .when(
-                self.sidebar.read(cx).places_divider.is_some(),
+                self.sidebar.read(cx).places_divider.is_some() || self.dividers.terminal,
                 gpui::Styled::cursor_row_resize,
             )
             .on_action(cx.listener(Self::new_tab))
@@ -126,6 +126,8 @@ impl Render for Workspace {
             }))
             .on_action(cx.listener(Self::new_window))
             .on_action(cx.listener(Self::toggle_sidebar))
+            .on_action(cx.listener(Self::toggle_terminal))
+            .on_action(cx.listener(Self::new_terminal_tab))
             .on_action(cx.listener(Self::edit_layout))
             .on_action(cx.listener(Self::focus_next_region))
             .on_action(cx.listener(Self::focus_prev_region))
@@ -435,6 +437,14 @@ impl Workspace {
         } else {
             left.into_any_element()
         };
+        let content = div()
+            .flex()
+            .flex_col()
+            .flex_1()
+            .min_w_0()
+            .h_full()
+            .child(div().flex().flex_1().min_h_0().min_w_0().child(content))
+            .children(self.render_terminal_dock(window, cx));
         div()
             .relative()
             .flex()

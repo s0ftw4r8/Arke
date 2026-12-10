@@ -79,6 +79,9 @@ If Arke is useful to you, a ⭐ on GitHub helps other people find it.
 - **Search**: as you type, in a folder or the whole computer, with filters for type, size and date, and
   inside files ([search syntax](docs/search.md)).
 - **Files**: a queue you can pause, undo and redo, batch rename, and a shelf for collecting files.
+- **A terminal of its own** (Ctrl+`): tabs, in the window or in one of its own, using the folder
+  you're in. No separate terminal program needed.
+- **Your icon**: Arke's mark in several colorways, or a picture of your own.
 - **Places**: network shares that fail fast when offline, OneDrive status, phones, SFTP and WebDAV
   (experimental), and zip, 7z, tar and RAR archives.
 - **Windows**: optionally opens folders instead of File Explorer, and scripts and launchers can talk to

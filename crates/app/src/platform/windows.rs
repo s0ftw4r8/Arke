@@ -49,7 +49,7 @@ pub(crate) use arke_platform::windows::{
     app_id, cloud, devnotify, dragimage, e_hook, eject, elevation, external_pipe, fast_copy,
     fast_recycle, fileops, folder_visit, hotkey, http, icons, jumplist, long_path, menu,
     menu_parts, net, open_together, open_with, openinfolder, optical, packaged, pdf, picker,
-    process, program_drop, quick_access, recycle, redirection_guard, registry, shell_drop,
+    process, program_drop, pty, quick_access, recycle, redirection_guard, registry, shell_drop,
     shell_new, shell_notify, takeover, text, to_explorer, tray, viewsite, virtual_drop,
 };
 #[cfg(test)]
@@ -300,6 +300,27 @@ pub(crate) fn label_app_window(window: WindowRef) {
     }
     let (id, exe) = taskbar_identity();
     app_id::label_window(window, id, exe);
+}
+
+// ─── The app icon ───
+// The picture Windows shows for a window (title bar, taskbar, Alt+Tab), made from RGBA or from a
+// picture file; the handle stays alive until [`destroy_window_icon`]. Shared app code names these
+// through `platform::sys`, so a port can stand them in.
+
+/// An icon from straight-alpha RGBA, `edge` x `edge`; `None` when it can't be made.
+pub(crate) fn create_window_icon(edge: u32, rgba: &[u8]) -> Option<isize> {
+    arke_platform::windows::window_icon::WindowIcon::from_rgba(edge, rgba)
+        .map(arke_platform::windows::window_icon::leak_icon)
+}
+
+/// Shows `big` (title bar, Alt+Tab) and `small` (title bar at 100%) on `window`; UI thread.
+pub(crate) fn apply_window_icon(window: WindowRef, big: isize, small: isize) {
+    arke_platform::windows::window_icon::apply_icons(window.raw(), big, small);
+}
+
+/// Frees an icon made by [`create_window_icon`] or [`load_window_icon`], once no window shows it.
+pub(crate) fn destroy_window_icon(icon: isize) {
+    arke_platform::windows::window_icon::destroy_icon(icon);
 }
 
 /// Whether the mouse message being handled was made by Windows from a finger or a pen (it marks
@@ -994,6 +1015,24 @@ impl Shell for WinShell {
             _ if then.wYear == now.wYear => t!("time.this_year", month = m, day = d).into_owned(),
             _ => t!("time.date", year = then.wYear, month = m, day = d).into_owned(),
         }
+    }
+
+    fn format_time_pattern(&self, time: SystemTime, pattern: &str) -> String {
+        let Some(local) = local_time(time) else {
+            return String::new();
+        };
+        crate::date_format::text(
+            crate::date_format::Parts {
+                year: i64::from(local.wYear),
+                month: u32::from(local.wMonth),
+                day: u32::from(local.wDay),
+                weekday: u32::from(local.wDayOfWeek),
+                hour: u32::from(local.wHour),
+                minute: u32::from(local.wMinute),
+                second: u32::from(local.wSecond),
+            },
+            pattern,
+        )
     }
 
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
@@ -2665,6 +2704,17 @@ mod tests {
         let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
         let s = WinShell.format_time(t);
         assert!(s.starts_with("2023-11-1"), "{s}");
+    }
+
+    #[test]
+    fn formats_time_with_a_custom_pattern() {
+        let t = UNIX_EPOCH + Duration::from_secs(1_700_000_000);
+        let s = WinShell.format_time_pattern(t, "yyyy/MM/dd HH:mm");
+        assert_eq!(s.len(), 16, "{s}");
+        assert!(s.starts_with("2023/11/1"), "{s}");
+        let s = WinShell.format_time_pattern(t, "dd.MM.yyyy");
+        assert_eq!(s.len(), 10, "{s}");
+        assert_eq!(&s[2..3], ".", "{s}");
     }
 
     #[test]

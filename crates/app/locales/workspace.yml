@@ -1333,6 +1333,127 @@ cmd.open_terminal:
   ru: "Открыть в Терминале"
   fr: "Ouvrir dans Terminal"
   ko: "터미널에서 열기"
+cmd.toggle_terminal:
+  en: Show terminal
+  zh-TW: 顯示終端機
+  zh-CN: 显示终端
+  de: Terminal anzeigen
+  es: Mostrar terminal
+  pt-BR: Mostrar terminal
+  ja: ターミナルを表示
+  ru: "Показать терминал"
+  fr: "Afficher le terminal"
+  ko: "터미널 표시"
+cmd.new_terminal_tab:
+  en: New terminal
+  zh-TW: 新增終端機
+  zh-CN: 新建终端
+  de: Neues Terminal
+  es: Nuevo terminal
+  pt-BR: Novo terminal
+  ja: 新しいターミナル
+  ru: "Новый терминал"
+  fr: "Nouveau terminal"
+  ko: "새 터미널"
+terminal.title:
+  en: Terminal
+  zh-TW: 終端機
+  zh-CN: 终端
+  de: Terminal
+  es: Terminal
+  pt-BR: Terminal
+  ja: ターミナル
+  ru: "Терминал"
+  fr: "Terminal"
+  ko: "터미널"
+terminal.starting:
+  en: Starting the shell…
+  zh-TW: 正在啟動命令列…
+  zh-CN: 正在启动命令行…
+  de: Shell wird gestartet…
+  es: Iniciando el intérprete…
+  pt-BR: Iniciando o shell…
+  ja: シェルを起動しています…
+  ru: "Запуск оболочки…"
+  fr: "Démarrage de l'interpréteur…"
+  ko: "셸을 시작하는 중…"
+terminal.exited:
+  en: The shell has ended. Close this tab or start a new terminal.
+  zh-TW: 命令列已結束。關閉此分頁或新增終端機。
+  zh-CN: 命令行已结束。关闭此标签页或新建终端。
+  de: Die Shell wurde beendet. Schließen Sie diesen Tab oder öffnen Sie ein neues Terminal.
+  es: El intérprete ha terminado. Cierra esta pestaña o abre un terminal nuevo.
+  pt-BR: O shell terminou. Feche esta guia ou abra um novo terminal.
+  ja: シェルが終了しました。このタブを閉じるか、新しいターミナルを開いてください。
+  ru: "Оболочка завершилась. Закройте эту вкладку или откройте новый терминал."
+  fr: "L'interpréteur est terminé. Fermez cet onglet ou ouvrez un nouveau terminal."
+  ko: "셸이 종료되었습니다. 이 탭을 닫거나 새 터미널을 여세요."
+terminal.empty:
+  en: No terminal is open.
+  zh-TW: 沒有開啟的終端機。
+  zh-CN: 没有打开的终端。
+  de: Kein Terminal geöffnet.
+  es: No hay ningún terminal abierto.
+  pt-BR: Nenhum terminal aberto.
+  ja: 開いているターミナルはありません。
+  ru: "Нет открытого терминала."
+  fr: "Aucun terminal n'est ouvert."
+  ko: "열린 터미널이 없습니다."
+terminal.new:
+  en: New terminal
+  zh-TW: 新增終端機
+  zh-CN: 新建终端
+  de: Neues Terminal
+  es: Nuevo terminal
+  pt-BR: Novo terminal
+  ja: 新しいターミナル
+  ru: "Новый терминал"
+  fr: "Nouveau terminal"
+  ko: "새 터미널"
+terminal.close_tab:
+  en: Close terminal
+  zh-TW: 關閉終端機
+  zh-CN: 关闭终端
+  de: Terminal schließen
+  es: Cerrar terminal
+  pt-BR: Fechar terminal
+  ja: ターミナルを閉じる
+  ru: "Закрыть терминал"
+  fr: "Fermer le terminal"
+  ko: "터미널 닫기"
+terminal.move_to_window:
+  en: Move to a window
+  zh-TW: 移到視窗
+  zh-CN: 移到窗口
+  de: In ein Fenster verschieben
+  es: Mover a una ventana
+  pt-BR: Mover para uma janela
+  ja: ウィンドウに移動
+  ru: "Переместить в окно"
+  fr: "Déplacer dans une fenêtre"
+  ko: "창으로 이동"
+terminal.move_to_dock:
+  en: Move back to the window
+  zh-TW: 移回視窗
+  zh-CN: 移回窗口
+  de: Zurück ins Fenster
+  es: Volver a la ventana
+  pt-BR: Voltar para a janela
+  ja: ウィンドウに戻す
+  ru: "Вернуть в окно"
+  fr: "Revenir dans la fenêtre"
+  ko: "창으로 되돌리기"
+terminal.hide:
+  en: Hide terminal
+  zh-TW: 隱藏終端機
+  zh-CN: 隐藏终端
+  de: Terminal ausblenden
+  es: Ocultar terminal
+  pt-BR: Ocultar terminal
+  ja: ターミナルを隠す
+  ru: "Скрыть терминал"
+  fr: "Masquer le terminal"
+  ko: "터미널 숨기기"
 cmd.new_window:
   en: New window
   zh-TW: 新增視窗

@@ -11,6 +11,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
 - Details, icons (any size up to 256 px, Ctrl+mouse wheel), columns and Photos views. In Details,
   folders can expand in place, and you can sort by several columns, reorder columns and show link
   targets or picture dimensions. Items can be grouped, and a click on a group's header collapses it.
+  The created and modified dates can show the short or full form, or a pattern of your own such as
+  `dd.MM.yyyy HH:mm` (Settings › Browsing).
 - The Photos view (Ctrl+Shift+9) lays pictures out in close columns at their own shapes, none
   cropped, with the month on top and the years along the scrollbar.
 - Each folder remembers its view and sort.
@@ -44,8 +46,14 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   which can open over the content when you rest the pointer on it (off by default). Its sections
   collapse with a click on their heading, and the folder tree follows the folder you're in.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
+- The app icon: Arke's mark in five colorways, or your own pictures (PNG, ICO, JPEG and more),
+  shown in the window's title bar, the taskbar and the sidebar. The exe's own icon in File Explorer
+  doesn't change.
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.
+- A terminal at the bottom of the window (Ctrl+`), with tabs for more shells. Each starts in the
+  active folder and can move to a window of its own and back. Opening a terminal doesn't use a
+  separate terminal program.
 
 ## Preview
 

@@ -949,6 +949,14 @@ pub(crate) struct Settings {
     pub(crate) layout_tip_seen: bool,
     pub(crate) accent: Accent,
     pub(crate) tint: Tint,
+    /// The mark in Arke's windows: one of the built-in colorways, unless [`Self::app_icon_custom`]
+    /// is set (`app_icon.rs`).
+    pub(crate) app_icon: crate::app_icon::AppIconPreset,
+    /// The user's own app icon in use; `None` uses [`Self::app_icon`].
+    pub(crate) app_icon_custom: Option<PathBuf>,
+    /// The user's own app icons, kept for the Settings gallery; the one in use is in
+    /// [`Self::app_icon_custom`]. The user's own data, kept by "Reset all".
+    pub(crate) app_icon_gallery: Vec<PathBuf>,
     /// Stored as `mica` plus `backdrop: "acrylic"` for Acrylic, see [`downgrade_material`].
     pub(crate) material: Material,
     /// UI font name; empty means default.
@@ -1049,6 +1057,9 @@ pub(crate) struct Settings {
     pub(crate) details_tree: bool,
     /// Full date and time for modified dates instead of the short form ("Today 07:49").
     pub(crate) full_dates: bool,
+    /// The user's own date and time pattern for the date columns (`date_format.rs`). Empty: the
+    /// [`Self::full_dates`] choice is used.
+    pub(crate) date_format: String,
     /// Visible columns in details view.
     pub(crate) show_modified: bool,
     /// Created column in details view, hidden by default.
@@ -1057,6 +1068,8 @@ pub(crate) struct Settings {
     pub(crate) column_widths: ColumnWidths,
     /// Width the preview pane was dragged to, app-wide (`None`: follows the window).
     pub(crate) preview_width: Option<u16>,
+    /// Height the terminal dock was dragged to, at 100% scale; 0 is the default.
+    pub(crate) terminal_height: f32,
     /// Share of the preview pane's height the dragged preview content takes above its details, in
     /// thousandths (`None`: automatic, from the content's shape).
     pub(crate) preview_split: Option<u16>,
@@ -1219,6 +1232,9 @@ impl Default for Settings {
             theme: ThemeMode::default(),
             accent: Accent::default(),
             tint: Tint::default(),
+            app_icon: crate::app_icon::AppIconPreset::default(),
+            app_icon_custom: None,
+            app_icon_gallery: Vec::new(),
             material: Material::default(),
             dark_shade: DarkShade::default(),
             sidebar_collapsed: false,
@@ -1272,10 +1288,12 @@ impl Default for Settings {
             single_click: false,
             point_to_select: true,
             full_dates: false,
+            date_format: String::new(),
             show_modified: true,
             show_created: false,
             column_widths: ColumnWidths::default(),
             preview_width: None,
+            terminal_height: 0.,
             preview_split: None,
             preview_info_hidden: false,
             look_width: None,

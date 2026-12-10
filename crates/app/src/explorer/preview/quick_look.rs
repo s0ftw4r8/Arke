@@ -599,7 +599,13 @@ impl PreviewPane {
             }
         }
         if let Some(time) = entry.modified {
-            parts.push(self.services.shell.format_time(time));
+            let pattern = crate::prefs::date_format();
+            parts.push(crate::date_format::time_text(
+                self.services.shell.as_ref(),
+                time,
+                true,
+                pattern.as_deref(),
+            ));
         }
         parts.join(" · ")
     }

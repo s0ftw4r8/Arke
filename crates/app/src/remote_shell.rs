@@ -1184,6 +1184,10 @@ impl Shell for RemoteShell {
     fn format_time_short(&self, time: SystemTime) -> String {
         self.inner.format_time_short(time)
     }
+
+    fn format_time_pattern(&self, time: SystemTime, pattern: &str) -> String {
+        self.inner.format_time_pattern(time, pattern)
+    }
     fn file_op(&self, op: &FileOp, owner: Option<WindowRef>) -> Result<OpOutcome, ShellError> {
         if Self::touches_remote(op) {
             let progress = Arc::new(OpProgress::default());

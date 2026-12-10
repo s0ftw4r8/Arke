@@ -210,6 +210,17 @@ pub(crate) fn label_app_window(_window: WindowRef) {}
 /// Takes Arke's taskbar identity for this process: none here.
 pub(crate) fn take_taskbar_identity() {}
 
+/// An icon for a window: none is made here.
+pub(crate) fn create_window_icon(_edge: u32, _rgba: &[u8]) -> Option<isize> {
+    None
+}
+
+/// Shows an icon on a window: left as it is here.
+pub(crate) fn apply_window_icon(_window: WindowRef, _big: isize, _small: isize) {}
+
+/// Frees an icon: none is made here.
+pub(crate) fn destroy_window_icon(_icon: isize) {}
+
 // ─── Process and system
 
 /// Whether background work may run now: nothing here says otherwise.

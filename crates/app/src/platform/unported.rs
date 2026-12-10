@@ -17,6 +17,7 @@ use crate::platform::types::OpProgress;
 
 pub(crate) mod shell;
 pub(crate) mod sys;
+pub(crate) mod terminal;
 
 pub(crate) use shell::SystemShell;
 

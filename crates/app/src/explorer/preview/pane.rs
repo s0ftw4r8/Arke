@@ -664,6 +664,7 @@ impl PreviewPane {
 
     pub(super) fn preview_details(&self, preview: &Preview) -> Vec<(String, String)> {
         let shell = &self.services.shell;
+        let pattern = crate::prefs::date_format();
         let mut rows = vec![(t!("col.type").to_string(), type_label(&preview.entry))];
         if let Some(size) = self.size_row(preview) {
             rows.push((t!("col.size").to_string(), size));
@@ -734,10 +735,16 @@ impl PreviewPane {
             ));
         }
         if let Some(t) = preview.entry.created {
-            rows.push((t!("col.created").to_string(), shell.format_time(t)));
+            rows.push((
+                t!("col.created").to_string(),
+                crate::date_format::time_text(shell.as_ref(), t, true, pattern.as_deref()),
+            ));
         }
         if let Some(t) = preview.entry.modified {
-            rows.push((t!("col.modified").to_string(), shell.format_time(t)));
+            rows.push((
+                t!("col.modified").to_string(),
+                crate::date_format::time_text(shell.as_ref(), t, true, pattern.as_deref()),
+            ));
         }
         if let PreviewBody::Pdf(view) = &preview.body {
             rows.push((

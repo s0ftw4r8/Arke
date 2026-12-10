@@ -2007,6 +2007,7 @@ impl RecycleBin {
         cx: &mut Context<Self>,
     ) -> Vec<AnyElement> {
         let full_dates = crate::prefs::full_dates();
+        let pattern = crate::prefs::date_format();
         let images = self.row_images(&range, cx);
         // Cut items are drawn faded while the clipboard still holds them, like the file list's.
         let cut_items = cx
@@ -2037,11 +2038,12 @@ impl RecycleBin {
                     )
                 });
                 let deleted = item.deleted.map_or_else(String::new, |time| {
-                    if full_dates {
-                        self.shell.format_time(time)
-                    } else {
-                        self.shell.format_time_short(time)
-                    }
+                    crate::date_format::time_text(
+                        self.shell.as_ref(),
+                        time,
+                        full_dates,
+                        pattern.as_deref(),
+                    )
                 });
                 let size = if item.is_dir && item.size == 0 {
                     String::new()

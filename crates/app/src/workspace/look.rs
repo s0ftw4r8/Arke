@@ -52,6 +52,17 @@ pub(crate) fn apply_theme(window: &mut Window, cx: &mut App) {
             f32::from(look.background_opacity.clamp(5, 100)) / 100.,
         )
     }));
+    // The window's icon and the marks in the sidebar and on About. The pictures are made on a
+    // background thread; until then the previous icon stays.
+    crate::app_icon::refresh(
+        &crate::app_icon::AppIcon {
+            preset: look.app_icon,
+            custom: look.app_icon_custom.clone(),
+        },
+        &look.app_icon_gallery,
+        cx,
+    );
+    crate::app_icon::apply_to(window);
     // Material follows the setting; machines without Mica always get solid (Acrylic included).
     theme::set_mica(look.material != crate::settings::Material::Solid);
     theme::set_acrylic(look.material == crate::settings::Material::Acrylic);

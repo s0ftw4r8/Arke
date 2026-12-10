@@ -109,6 +109,7 @@ mod tab_drag;
 mod tab_menu;
 mod tab_strip;
 mod tabs;
+mod terminal;
 mod tests_columns;
 mod tests_commands;
 mod tests_home_favorites;
