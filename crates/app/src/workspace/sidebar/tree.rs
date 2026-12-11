@@ -139,8 +139,8 @@ pub(crate) struct Tree {
     children: std::collections::HashMap<PathBuf, TreeChildren>,
     /// Folders a background check found to have no subfolders (no chevron in the tree).
     leaf: HashSet<PathBuf>,
-    /// Remote locations' folders in the Network section the user collapsed (they start open).
-    remote_closed: HashSet<String>,
+    /// Remote locations' folders in the Network section the user opened (they start collapsed).
+    remote_open: HashSet<String>,
 }
 
 impl Tree {
@@ -165,18 +165,18 @@ impl Tree {
         self.leaf.contains(path)
     }
 
-    /// Whether the Network section's folder `folder` is open (folders start open).
+    /// Whether the Network section's folder `folder` is open (folders start collapsed).
     pub(crate) fn remote_folder_open(&self, folder: &str) -> bool {
-        !self.remote_closed.contains(folder)
+        self.remote_open.contains(folder)
     }
 
     /// Opens or closes the Network section's folder `folder`; whether it is open now.
     fn toggle_remote_folder(&mut self, folder: &str) -> bool {
-        if self.remote_closed.remove(folder) {
-            true
-        } else {
-            self.remote_closed.insert(folder.to_owned());
+        if self.remote_open.remove(folder) {
             false
+        } else {
+            self.remote_open.insert(folder.to_owned());
+            true
         }
     }
 
