@@ -3,7 +3,7 @@
 //! With its last window closed Arke keeps running in the background; without an icon there's no
 //! sign of it and no way to bring it back or quit.
 //! - Left click opens a new window. Right click shows a small menu (new window, quit Arke).
-//! - The icon is the exe's own resource (id 1); no separate file.
+//! - The icon is the user's choice (the app icon setting), else the exe's own resource (id 1).
 //! - Re-added automatically when Explorer restarts (taskbar recreated).
 //!
 //! A hidden message-only window on the UI thread receives notifications; actions are queued for the
@@ -17,7 +17,8 @@ use arke_core::wide;
 use windows::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, WPARAM};
 use windows::Win32::System::LibraryLoader::GetModuleHandleW;
 use windows::Win32::UI::Shell::{
-    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NOTIFYICONDATAW, Shell_NotifyIconW,
+    NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY, NOTIFYICONDATAW,
+    Shell_NotifyIconW,
 };
 use windows::Win32::UI::WindowsAndMessaging::{
     AppendMenuW, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyWindow, GetCursorPos,
@@ -54,6 +55,9 @@ static COMMANDS: OnceLock<flume::Sender<TrayCommand>> = OnceLock::new();
 /// Gives the menu's words, with the version of the update found (if any); set by [`install`].
 static LABELS: OnceLock<fn(Option<&str>) -> Labels> = OnceLock::new();
 static WINDOW: AtomicIsize = AtomicIsize::new(0);
+/// The icon the user chose for Arke, when it isn't the exe's own resource: the notification area
+/// uses it instead. Owned here until another choice replaces it (or the process ends).
+static CUSTOM_ICON: AtomicIsize = AtomicIsize::new(0);
 /// Whether "Open folders in Arke" is on, for the menu's check mark.
 static TAKEOVER: AtomicBool = AtomicBool::new(false);
 /// Version of an update that was found and isn't installed, for the menu.
@@ -124,6 +128,32 @@ pub fn set_visible(visible: bool) -> bool {
     add_icon(hwnd)
 }
 
+/// Uses `icon` (an HICON made by [`crate::windows::window_icon`]) for the notification area from
+/// now on, taking ownership of it; `0` goes back to the exe's own resource. No-op on the shell
+/// while the icon is hidden: the next [`set_visible`] uses it. Call on the UI thread.
+pub fn set_icon(icon: isize) {
+    let old = CUSTOM_ICON.swap(icon, Ordering::Relaxed);
+    if old != 0 && old != icon {
+        crate::windows::window_icon::destroy_icon(old);
+    }
+    let raw = WINDOW.load(Ordering::Relaxed);
+    if raw == 0 {
+        return;
+    }
+    let mut data = icon_data(HWND(raw as *mut _));
+    data.uFlags = NIF_ICON;
+    // SAFETY: no pointers; it only reads a system metric.
+    let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+    let (loaded, handle) = notification_icon(size);
+    data.hIcon = handle;
+    // SAFETY: data describes this window's icon; the shell copies the icon during the call.
+    let updated = unsafe { Shell_NotifyIconW(NIM_MODIFY, &raw const data) }.as_bool();
+    drop(loaded);
+    if !updated {
+        log::warn!("the notification area icon could not be changed");
+    }
+}
+
 /// Tells the menu whether "Open folders in Arke" is on (shown as a check mark).
 pub fn set_takeover(on: bool) {
     TAKEOVER.store(on, Ordering::Relaxed);
@@ -168,12 +198,31 @@ fn add_icon(hwnd: HWND) -> bool {
     // downscaling blurs it.
     // SAFETY: no pointers; it only reads a system metric.
     let size = unsafe { GetSystemMetrics(SM_CXSMICON) };
+    let (loaded, handle) = notification_icon(size);
+    data.hIcon = handle;
+    for (slot, unit) in data.szTip.iter_mut().zip("Arke".encode_utf16()) {
+        *slot = unit;
+    }
+    // SAFETY: data's fields are valid for the call.
+    let added = unsafe { Shell_NotifyIconW(NIM_ADD, &raw const data) }.as_bool();
+    // The shell has copied the icon (or failed); ours is no longer needed.
+    drop(loaded);
+    added
+}
+
+/// The icon for the notification area at `size`: the user's choice when there is one, else the
+/// exe's own resource (id 1, which `arke.rc` compiles in). The `Owned` keeps an icon made here
+/// alive for the call; a custom icon stays owned by [`CUSTOM_ICON`].
+fn notification_icon(size: i32) -> (Option<Owned<HICON>>, HICON) {
+    let custom = CUSTOM_ICON.load(Ordering::Relaxed);
+    if custom != 0 {
+        return (None, HICON(custom as *mut _));
+    }
     // SAFETY: the module handle of this exe; nothing is passed.
     let module = unsafe { GetModuleHandleW(None) }.ok();
-    // Resource id 1 is the icon arke.rc compiles into the exe; MAKEINTRESOURCE passes the id as
-    // a pointer. LoadImageW without LR_SHARED makes a new icon each time (every re-add after an
-    // Explorer restart too), so it is owned here; the shell keeps its own copy on NIM_ADD, so
-    // it is destroyed once that call returns.
+    // MAKEINTRESOURCE passes the id as a pointer. LoadImageW without LR_SHARED makes a new icon each
+    // time (every re-add after an Explorer restart too), so it is owned here; the shell keeps its
+    // own copy on NIM_ADD and NIM_MODIFY, so it is destroyed once that call returns.
     let loaded = module.and_then(|module| {
         // SAFETY: as above; module is this exe.
         let image = unsafe {
@@ -192,7 +241,7 @@ fn add_icon(hwnd: HWND) -> bool {
             unsafe { Owned::new(HICON(h.0)) }
         })
     });
-    data.hIcon = match &loaded {
+    let handle = match &loaded {
         Some(icon) => **icon,
         // LoadIconW returns a shared icon, which must not be destroyed.
         None => module
@@ -203,14 +252,7 @@ fn add_icon(hwnd: HWND) -> bool {
             })
             .unwrap_or_default(),
     };
-    for (slot, unit) in data.szTip.iter_mut().zip("Arke".encode_utf16()) {
-        *slot = unit;
-    }
-    // SAFETY: data's fields are valid for the call.
-    let added = unsafe { Shell_NotifyIconW(NIM_ADD, &raw const data) }.as_bool();
-    // The shell has copied the icon (or failed); ours is no longer needed.
-    drop(loaded);
-    added
+    (loaded, handle)
 }
 
 fn send(command: TrayCommand) {

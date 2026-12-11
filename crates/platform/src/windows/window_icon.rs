@@ -1,9 +1,10 @@
 //! The icon Windows shows for one of Arke's windows: the title bar, the taskbar and Alt+Tab.
 //!
-//! The exe's own icon, the one Explorer shows for `arke.exe`, is a resource in the exe and
-//! doesn't change; a window's icon is its own (`WM_SETICON`) and can be set from any picture.
-//! Icons are made from straight-alpha RGBA, or loaded from an `.ico` file (which keeps its
-//! several sizes), and the caller keeps the [`WindowIcon`] alive for as long as a window shows it.
+//! The exe's own icon, the one Explorer shows for `arke.exe`, is a resource in the exe; it is
+//! written when Arke quits (`exe_icon.rs`), since a running program's image can't be changed. A
+//! window's icon is its own (`WM_SETICON`) and can be set from any picture. Icons are made from
+//! straight-alpha RGBA, or loaded from an `.ico` file (which keeps its several sizes), and the
+//! caller keeps the [`WindowIcon`] alive for as long as a window shows it.
 
 use std::path::Path;
 

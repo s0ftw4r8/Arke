@@ -7,8 +7,9 @@
 //! chosen picture is decoded with the `image` crate, which also reads `.ico`.
 //!
 //! The pictures and the window icons are made on a background thread when the choice changes;
-//! until they arrive the previous icon stays. The exe's own icon (the one File Explorer shows for
-//! `arke.exe`) is a resource in the exe and doesn't change: only the windows' icons do.
+//! until they arrive the previous icon stays. The notification area's icon follows the choice too,
+//! and so does the exe's own icon (the one File Explorer shows for `arke.exe`): that one can only
+//! be written when Arke isn't running, so it is saved now and written in as Arke quits.
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
@@ -29,6 +30,9 @@ const BASE_LARGE_PNG: &[u8] = include_bytes!("../assets/brand/arke-96.png");
 /// A size the window icons are made at: Windows' large icon (title bar, Alt+Tab) and its small one.
 const BIG_EDGE: u32 = 32;
 const SMALL_EDGE: u32 = 16;
+/// The sizes the exe's own icon holds: the taskbar, Alt+Tab, the title bar and File Explorer at
+/// 100%-300% scaling, plus large icons (the set `tools/genicon` makes `arke.ico` with).
+const EXE_EDGES: [u32; 10] = [16, 20, 24, 32, 40, 48, 64, 96, 128, 256];
 /// The gallery draws its tiles with pictures this size.
 const THUMB_EDGE: u32 = 64;
 
@@ -108,11 +112,22 @@ struct Chosen {
     /// `WM_SETICON` handles, when the system makes them.
     big_icon: Option<isize>,
     small_icon: Option<isize>,
+    /// The notification area's icon, handed to the tray (which owns it from then on).
+    tray_icon: Option<isize>,
 }
 
 impl Chosen {
-    fn destroy_icons(&self) {
+    /// Frees the window icons; the tray's stays, as the tray owns it once installed.
+    fn destroy_window_icons(&self) {
         for icon in [self.big_icon, self.small_icon].into_iter().flatten() {
+            sys::destroy_window_icon(icon);
+        }
+    }
+
+    /// Frees every icon, for a choice that is never installed.
+    fn destroy_all(&self) {
+        self.destroy_window_icons();
+        if let Some(icon) = self.tray_icon {
             sys::destroy_window_icon(icon);
         }
     }
@@ -224,10 +239,12 @@ pub(crate) fn refresh(icon: &AppIcon, gallery: &[PathBuf], cx: &mut App) {
     .detach();
 }
 
-/// Puts a finished read in use: the marks, the window icons, and the gallery's pictures.
+/// Puts a finished read in use: the marks, the window icons, the tray's icon, and the gallery's
+/// pictures.
 fn install(loaded: Loaded, cx: &mut App, repaint: bool) {
     let mut thumbs = loaded.thumbs;
     if let Some(chosen) = loaded.chosen {
+        let tray_icon = chosen.tray_icon;
         let old = CHOSEN.write().replace(chosen);
         let (big, small) = CHOSEN
             .read()
@@ -235,7 +252,13 @@ fn install(loaded: Loaded, cx: &mut App, repaint: bool) {
             .map_or((None, None), |c| (c.big_icon, c.small_icon));
         apply_icons_to_windows(cx, big, small);
         if let Some(old) = old {
-            old.destroy_icons();
+            old.destroy_window_icons();
+        }
+        if let Some(icon) = tray_icon {
+            crate::platform::tray::set_icon(icon);
+        }
+        if !loaded.exe_icon.is_empty() {
+            sys::set_exe_icon(&loaded.exe_icon);
         }
     }
     CUSTOM_THUMBS.write().extend(thumbs.drain(..));
@@ -264,13 +287,15 @@ struct Loaded {
     chosen: Option<Chosen>,
     /// Pictures of the user's own icons, for the gallery.
     thumbs: Vec<(PathBuf, Arc<Image>)>,
+    /// The exe's own icon as an `.ico`, saved and written into the exe as Arke quits.
+    exe_icon: Vec<u8>,
 }
 
 impl Loaded {
-    /// Frees the window icons a read made, when it turned out too late to use them.
+    /// Frees the window and tray icons a read made, when it turned out too late to use them.
     fn destroy_icons(&self) {
         if let Some(chosen) = &self.chosen {
-            chosen.destroy_icons();
+            chosen.destroy_all();
         }
     }
 }
@@ -279,13 +304,15 @@ fn load(source: &IconSource, gallery: &[PathBuf]) -> Option<Loaded> {
     let rgba = picture(source)?;
     let small = square(&rgba, SMALL_EDGE);
     let large = square(&rgba, 96);
-    // Test windows have no taskbar icons.
-    let (big_icon, small_icon) = if cfg!(test) {
-        (None, None)
+    // Test windows have no taskbar or notification area icons.
+    let (big_icon, small_icon, tray_icon) = if cfg!(test) {
+        (None, None, None)
     } else {
+        let tray_edge = sys::tray_icon_edge();
         (
             sys::create_window_icon(BIG_EDGE, &square(&rgba, BIG_EDGE)),
             sys::create_window_icon(SMALL_EDGE, &square(&rgba, SMALL_EDGE)),
+            sys::create_window_icon(tray_edge, &square(&rgba, tray_edge)),
         )
     };
     let chosen = Some(Chosen {
@@ -293,6 +320,7 @@ fn load(source: &IconSource, gallery: &[PathBuf]) -> Option<Loaded> {
         large: Arc::new(png_image(&large, 96)),
         big_icon,
         small_icon,
+        tray_icon,
     });
     let mut thumbs = Vec::with_capacity(gallery.len());
     for path in gallery {
@@ -304,7 +332,39 @@ fn load(source: &IconSource, gallery: &[PathBuf]) -> Option<Loaded> {
             ));
         }
     }
-    Some(Loaded { chosen, thumbs })
+    // Test processes have no exe of their own to change. The default mark is already the exe's
+    // icon, so it is only saved once a choice of the user's was (to put it back).
+    let exe_icon = if cfg!(test)
+        || (matches!(source, IconSource::Preset(AppIconPreset::Arke)) && !sys::exe_icon_saved())
+    {
+        Vec::new()
+    } else {
+        exe_pictures(source, &rgba)
+    };
+    Some(Loaded {
+        chosen,
+        thumbs,
+        exe_icon,
+    })
+}
+
+/// The exe's own icon as an `.ico`: every size Windows asks for, from the chosen picture.
+fn exe_pictures(source: &IconSource, rgba: &image::RgbaImage) -> Vec<u8> {
+    let pictures: Vec<(u32, Vec<u8>)> = EXE_EDGES
+        .iter()
+        .map(|&edge| {
+            let picture = match source {
+                IconSource::Preset(preset) => preset_rgba(*preset, edge).into_raw(),
+                IconSource::File(_) => square(rgba, edge),
+            };
+            (edge, picture)
+        })
+        .collect();
+    let frames: Vec<(u32, &[u8])> = pictures
+        .iter()
+        .map(|(edge, picture)| (*edge, picture.as_slice()))
+        .collect();
+    sys::encode_exe_icon(&frames)
 }
 
 /// The chosen picture as straight-alpha RGBA at its own size.

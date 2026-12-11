@@ -88,9 +88,15 @@ pub(crate) use super::windows::{label_app_window, take_taskbar_identity};
 // The app icon a window shows (title bar, taskbar, Alt+Tab): made from RGBA or a picture file,
 // shown on a window, and freed when no window uses it
 #[cfg(not(windows))]
-pub(crate) use super::unported::sys::{apply_window_icon, create_window_icon, destroy_window_icon};
+pub(crate) use super::unported::sys::{
+    apply_window_icon, create_window_icon, destroy_window_icon, encode_exe_icon, exe_icon_saved,
+    set_exe_icon, tray_icon_edge,
+};
 #[cfg(windows)]
-pub(crate) use super::windows::{apply_window_icon, create_window_icon, destroy_window_icon};
+pub(crate) use super::windows::{
+    apply_window_icon, create_window_icon, destroy_window_icon, encode_exe_icon, exe_icon_saved,
+    set_exe_icon, tray_icon_edge,
+};
 
 // Process and system
 // Whether the system is shutting down, and whether the network connection is metered

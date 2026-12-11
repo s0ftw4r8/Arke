@@ -215,6 +215,24 @@ pub(crate) fn create_window_icon(_edge: u32, _rgba: &[u8]) -> Option<isize> {
     None
 }
 
+/// The notification area's icon size: the size the built-in mark is drawn at elsewhere.
+pub(crate) const fn tray_icon_edge() -> u32 {
+    16
+}
+
+/// No exe icon to make here.
+pub(crate) fn encode_exe_icon(_images: &[(u32, &[u8])]) -> Vec<u8> {
+    Vec::new()
+}
+
+/// No exe icon to change here.
+pub(crate) fn set_exe_icon(_ico: &[u8]) {}
+
+/// No exe icon was ever saved here.
+pub(crate) const fn exe_icon_saved() -> bool {
+    false
+}
+
 /// Shows an icon on a window: left as it is here.
 pub(crate) fn apply_window_icon(_window: WindowRef, _big: isize, _small: isize) {}
 

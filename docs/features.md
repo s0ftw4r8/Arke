@@ -47,8 +47,8 @@ used. Feedback in [issues](https://github.com/Koimsurai/Arke/issues) is welcome.
   collapse with a click on their heading, and the folder tree follows the folder you're in.
 - Light, dark and dark gray themes, accent colors, and a background tint or image.
 - The app icon: Arke's mark in five colorways, or your own pictures (PNG, ICO, JPEG and more),
-  shown in the window's title bar, the taskbar and the sidebar. The exe's own icon in File Explorer
-  doesn't change.
+  shown in the window's title bar, the taskbar, the notification area, the sidebar, and the exe
+  itself in File Explorer (written when Arke closes).
 - Interface scale from 80% to 150%, on top of Windows' own scale.
 - A command palette (Ctrl+Shift+P) for every command, and shortcuts you can change.
 - A terminal at the bottom of the window (Ctrl+`), with tabs for more shells. Each starts in the

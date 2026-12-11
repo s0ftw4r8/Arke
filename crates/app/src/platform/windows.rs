@@ -2,6 +2,7 @@
 //! and the Windows code that needs the app. The rest of the Windows code is arke-platform's
 //! `windows` module, re-exported here so the app names it as before.
 
+pub(crate) mod exe_icon;
 pub(crate) mod folder_com;
 pub(crate) mod folder_handler;
 pub(crate) mod machine_class;
@@ -314,6 +315,34 @@ pub(crate) fn create_window_icon(edge: u32, rgba: &[u8]) -> Option<isize> {
         .map(arke_platform::windows::window_icon::leak_icon)
 }
 
+/// The side Windows asks the notification area for (16 at 100%, larger on a scaled screen).
+pub(crate) fn tray_icon_edge() -> u32 {
+    // SAFETY: no pointers; it only reads a system metric.
+    let edge = unsafe {
+        windows::Win32::UI::WindowsAndMessaging::GetSystemMetrics(
+            windows::Win32::UI::WindowsAndMessaging::SM_CXSMICON,
+        )
+    };
+    u32::try_from(edge).unwrap_or(16).max(16)
+}
+
+/// A multi-size `.ico` for the exe's own icon, from the pictures' straight-alpha RGBA.
+pub(crate) fn encode_exe_icon(images: &[(u32, &[u8])]) -> Vec<u8> {
+    arke_platform::windows::exe_icon::ico(images)
+}
+
+/// Keeps `ico` as the exe's own icon in File Explorer; it is written into the exe when Arke quits
+/// (a running exe can't have its resources changed).
+pub(crate) fn set_exe_icon(ico: &[u8]) {
+    exe_icon::save(ico);
+}
+
+/// Whether pictures for the exe's own icon were saved before (so an unchanged choice doesn't need
+/// saving again, and the default mark never patches the exe).
+pub(crate) fn exe_icon_saved() -> bool {
+    exe_icon::is_saved()
+}
+
 /// Shows `big` (title bar, Alt+Tab) and `small` (title bar at 100%) on `window`; UI thread.
 pub(crate) fn apply_window_icon(window: WindowRef, big: isize, small: isize) {
     arke_platform::windows::window_icon::apply_icons(window.raw(), big, small);
@@ -490,6 +519,9 @@ pub(crate) fn ask_for_clipboard_files() -> Option<virtual_drop::AskedFiles> {
 /// class for programs running as administrator (`machine_class.rs`). `None` for any other command
 /// line.
 pub(crate) fn run_helper(args: &[String]) -> Option<std::process::ExitCode> {
+    if let Some(code) = exe_icon::run_helper(args) {
+        return Some(code);
+    }
     if let Some(code) = machine_class::run_cli(args) {
         return Some(code);
     }
@@ -511,6 +543,8 @@ pub(crate) fn before_quit() {
     fileops::render_clipboard_on_quit();
     // Remote items (virtual files) can't be read without Arke, so they are taken off instead.
     remote_clip::clear_on_quit();
+    // The exe's own icon can only be written once this process is gone (the icon helper waits).
+    exe_icon::on_quit();
 }
 
 /// Re-reads the Windows settings the widgets follow: "Animation effects" and "Always show

@@ -215,6 +215,9 @@ pub(crate) mod tray {
         false
     }
 
+    /// Sets the icon: there is none here.
+    pub(crate) fn set_icon(_icon: isize) {}
+
     /// The menu's "Open folders in Arke" check mark: no menu here.
     pub(crate) fn set_takeover(_on: bool) {}
 

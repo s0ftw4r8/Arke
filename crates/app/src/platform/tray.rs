@@ -11,6 +11,11 @@ pub(crate) use super::unported::tray::{remove, set_takeover, set_update, set_vis
 pub(crate) use super::windows::tray::{remove, set_takeover, set_update, set_visible};
 
 #[cfg(not(windows))]
+pub(crate) use super::unported::tray::set_icon;
+#[cfg(windows)]
+pub(crate) use super::windows::tray::set_icon;
+
+#[cfg(not(windows))]
 pub(crate) use super::unported::tray::install;
 
 /// Sets up the command receiver (once); the icon is shown separately with [`set_visible`]. UI

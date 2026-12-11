@@ -12,6 +12,7 @@ pub mod dragimage;
 pub mod e_hook;
 pub mod eject;
 pub mod elevation;
+pub mod exe_icon;
 pub mod external_pipe;
 pub mod fast_copy;
 pub(crate) mod fast_move;
